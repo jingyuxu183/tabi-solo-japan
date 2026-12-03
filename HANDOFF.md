@@ -141,7 +141,7 @@ Shao 已明确不做的：真实路程与时间、地图服务、营业时间与
 
 ```bash
 npm run build       # 打包到 dist/
-npm test            # 界面结构检查 + 60 个后端单元测试 + 13 个部署保护测试，不联网
+npm test            # 界面结构检查 + 59 个后端单元测试 + 13 个部署保护测试，不联网
 npm run validate    # 校验部署产物
 npm run dev         # 构建并启动 http://localhost:8787
 npm run eval        # 联网发现真实评测，11 个查询，会产生费用
