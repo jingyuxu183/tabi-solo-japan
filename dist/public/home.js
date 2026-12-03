@@ -80,13 +80,13 @@ function memoNoteHtml(note, removeAttr) {
   return `${NOTE_KIND_LABELS[note.kind] ? `<span class="tag">${NOTE_KIND_LABELS[note.kind]}</span>` : ""}<span>${escapeHtml(note.text)}</span>${note.source ? `<details class="note-source"><summary>原文</summary>${escapeHtml(note.source)}</details>` : ""}<button class="linkish" type="button" ${removeAttr}>删除</button>`;
 }
 
-// 攻略分的天数和行程设的天数对不上时提醒一句，不替用户改行程。
-function tripLengthHint(rawItems) {
-  const postDays = Math.max(0, ...rawItems.map((item) => Number(/^day-(\d+)$/.exec(item.dayKey || "")?.[1]) || 0));
-  if (postDays < 2) return "";
-  if (!state.trip.days) return `这篇攻略分成了 ${postDays} 天，可以在“行程”里设成 ${postDays} 天`;
-  if (postDays > state.trip.days) return `这篇攻略排了 ${postDays} 天，你的行程设的是 ${state.trip.days} 天，多出来的日子在行程之后`;
-  return "";
+// 攻略分了几天时说一句它被摆在了哪几天、之后怎么调。不替用户改行程。
+function tripLengthHint(placed) {
+  if (!placed) return "";
+  const range = placed.first === placed.last ? `第 ${placed.first} 天` : `第 ${placed.first}–${placed.last} 天`;
+  const shifted = placed.offset ? `攻略里的日子和已有的攻略重了，接在后面摆成了${range}` : `攻略里的日子先摆成了${range}`;
+  const next = !state.trip.days || !state.trip.stays.some(Boolean) ? "设好行程和每晚住哪后点“帮我排一下”，会把攻略的每一天整组挪到住处附近" : placed.last > state.trip.days ? `超出了你的 ${state.trip.days} 天行程，点“帮我排一下”会按住处整组重新安排` : "和住处对不上时，点“帮我排一下”会整组挪";
+  return `${shifted}；${next}`;
 }
 
 function tripSummary() {
@@ -321,12 +321,15 @@ function renderByDate(onlyKey = null) {
 
 // ---------- 一键编排 ----------
 function arrangePayload() {
-  return state.items.map((item) => ({ id: item.id, name: item.name, status: item.status, prefecture: item.prefecture || "", city: item.city || "", area: item.area || "", kind: item.kind, slot: item.slot, dayKey: item.dayKey || "" }));
+  return state.items.map((item) => ({ id: item.id, name: item.name, status: item.status, prefecture: item.prefecture || "", city: item.city || "", area: item.area || "", kind: item.kind, slot: item.slot, dayKey: item.dayKey || "", group: item.group || "" }));
 }
+
+// 有还没排日期的，或有来自攻略、可以整组挪的，“帮我排一下”才有事可做。
+function canArrange() { return state.items.some((item) => !item.dayKey || item.group); }
 
 async function arrange() {
   if (!state.trip.days) { saveTrip.thenArrange = true; openTrip(); return; }
-  if (!state.items.some((item) => !item.dayKey)) { showToast("所有地点都已经排了日期"); return; }
+  if (!canArrange()) { showToast("所有地点都已经排了日期"); return; }
   const button = $("#arrange");
   button.disabled = true;
   button.textContent = "正在排";
@@ -336,34 +339,45 @@ async function arrange() {
   } catch {
     // 接口不可用时用同一套本地规则：同一个市/区的放一天。
     const days = memoTripDays(state.trip);
-    plan = { ...memoArrangeRules(arrangePayload(), days), source: "local", days };
+    plan = { ...memoArrangeLocal(arrangePayload(), days), source: "local", days };
   }
   button.disabled = false;
   button.textContent = "帮我排一下";
   state.proposal = plan;
   const byId = new Map(state.items.map((item) => [item.id, item]));
+  const moves = plan.moves || {};
   const placed = Object.keys(plan.assign || {}).length;
+  const moved = Object.values(moves).filter(Boolean).length;
+  const cleared = Object.values(moves).filter((key) => !key).length;
   const dayHtml = (plan.days || []).filter((day) => (plan.order?.[day.key] || []).length).map((day) => {
     const label = dayLabel(day.key);
-    const rows = plan.order[day.key].map((id) => byId.get(id)).filter(Boolean).map((item) => `<li class="${plan.assign[item.id] ? "is-new" : ""}"><span class="plan-name">${escapeHtml(item.name)}</span><span class="plan-where">${escapeHtml(placeText(item) || "")}${SLOT_LABELS[item.slot] ? ` · ${SLOT_LABELS[item.slot]}` : ""}</span>${plan.assign[item.id] ? '<span class="plan-flag">新排入</span>' : '<span class="plan-flag is-kept">原有</span>'}</li>`).join("");
+    const rows = plan.order[day.key].map((id) => byId.get(id)).filter(Boolean).map((item) => `<li class="${plan.assign[item.id] ? "is-new" : ""}"><span class="plan-name">${escapeHtml(item.name)}</span><span class="plan-where">${escapeHtml(placeText(item) || "")}${SLOT_LABELS[item.slot] ? ` · ${SLOT_LABELS[item.slot]}` : ""}</span>${plan.assign[item.id] ? '<span class="plan-flag">新排入</span>' : moves[item.id] ? '<span class="plan-flag">整组挪来</span>' : '<span class="plan-flag is-kept">原有</span>'}</li>`).join("");
     return `<section class="plan-day"><h3>${escapeHtml(label.spoken || label.text)}${label.trip ? `<span>${label.trip}</span>` : ""}${label.stay ? `<span>${escapeHtml(label.stay)}</span>` : ""}</h3>${plan.reasons?.[day.key] ? `<p class="plan-reason">${escapeHtml(plan.reasons[day.key])}</p>` : ""}<ul>${rows}</ul></section>`;
   }).join("");
   const left = (plan.left || []).map((entry) => ({ item: byId.get(entry.id), reason: entry.reason })).filter((entry) => entry.item);
   const leftHtml = left.length ? `<section class="plan-day is-left"><h3>先不排的 ${left.length} 处</h3><ul>${left.map((entry) => `<li><span class="plan-name">${escapeHtml(entry.item.name)}</span><span class="plan-where">${escapeHtml(entry.reason)}</span></li>`).join("")}</ul></section>` : "";
-  $("#arrange-title").textContent = placed ? `建议这样排（新排入 ${placed} 处）` : "这次没有可以排进去的地点";
-  $("#arrange-content").innerHTML = (placed ? dayHtml : "") + leftHtml;
+  const changes = [placed ? `新排入 ${placed} 处` : "", moved ? `整组挪动 ${moved} 处` : "", cleared ? `放回未排 ${cleared} 处` : ""].filter(Boolean);
+  $("#arrange-title").textContent = changes.length ? `建议这样排（${changes.join("，")}）` : (state.items.some((item) => !item.dayKey) ? "这次没有可以排进去的地点" : "现在的安排不用调整");
+  $("#arrange-content").innerHTML = (placed || moved ? dayHtml : "") + leftHtml;
   $("#arrange-source").textContent = plan.source === "model" ? "由模型按位置远近给出建议，并经过校验：不改动你已经定好日期的地点，不超过每天的上限。" : "按规则排的：同一个市或区的放在同一天，不同县的分开。";
-  $("#arrange-confirm").hidden = !placed;
+  $("#arrange-confirm").hidden = !changes.length;
   $("#arrange-dialog").showModal();
 }
 
 function applyArrangement() {
   const plan = state.proposal;
   if (!plan) return;
-  state.undo = { items: JSON.stringify(state.items), count: Object.keys(plan.assign).length };
+  const moves = plan.moves || {};
+  state.undo = { items: JSON.stringify(state.items), notes: JSON.stringify(state.notes), count: Object.keys(plan.assign).length + Object.values(moves).filter(Boolean).length };
   const rank = new Map();
   for (const ids of Object.values(plan.order || {})) ids.forEach((id, index) => rank.set(id, index));
-  for (const item of state.items) if (plan.assign[item.id]) item.dayKey = plan.assign[item.id];
+  for (const item of state.items) {
+    if (plan.assign[item.id]) item.dayKey = plan.assign[item.id];
+    else if (Object.hasOwn(moves, item.id)) item.dayKey = moves[item.id];
+  }
+  // 攻略那一天的备忘跟着它那一组走。
+  const groupDay = new Map(state.items.filter((item) => item.group).map((item) => [item.group, item.dayKey || ""]));
+  for (const note of state.notes) if (note.group && groupDay.has(note.group)) note.dayKey = groupDay.get(note.group);
   // 同一天里按建议的先后排；没涉及的条目保持原来的相对位置。
   state.items = state.items.map((item, index) => ({ item, index })).sort((a, b) => (rank.has(a.item.id) ? rank.get(a.item.id) : 1000 + a.index) - (rank.has(b.item.id) ? rank.get(b.item.id) : 1000 + b.index)).map((entry) => entry.item);
   state.proposal = null;
@@ -374,7 +388,7 @@ function applyArrangement() {
 
 function undoArrangement() {
   if (!state.undo) return;
-  try { state.items = JSON.parse(state.undo.items); } catch { /* 快照坏了就保持现状 */ }
+  try { state.items = JSON.parse(state.undo.items); if (state.undo.notes) state.notes = JSON.parse(state.undo.notes); } catch { /* 快照坏了就保持现状 */ }
   state.undo = null;
   update();
   showToast("已恢复到编排之前");
@@ -393,6 +407,8 @@ function moveItem(id, dayKey, beforeId = null) {
   const target = beforeId ? state.items.find((entry) => entry.id === beforeId) : null;
   const changedDay = (item.dayKey || "") !== (dayKey || "");
   item.dayKey = dayKey || "";
+  // 用户亲手挪过的，就是用户定的日子：不再跟着攻略那一组被“帮我排一下”挪动。
+  if (changedDay) delete item.group;
   state.items = state.items.filter((entry) => entry.id !== id);
   // 时段不跟着落点改：用户没写的时段不替他标。同一天里按时段排序，落点只决定同一时段里的先后。
   if (target) {
@@ -553,7 +569,7 @@ function render() {
   $("#today-tab").hidden = !hasToday;
   $("#tripbar").hidden = !total;
   $("#trip-edit").textContent = tripSummary();
-  $("#arrange").hidden = !state.items.some((item) => !item.dayKey);
+  $("#arrange").hidden = !canArrange();
   $("#undo-bar").hidden = !state.undo;
   if (state.undo) $("#undo-text").textContent = `已按建议排好 ${state.undo.count} 处。`;
   body.classList.toggle("is-today-view", state.view === "today");
@@ -578,12 +594,34 @@ function render() {
 function update() { persist(); render(); }
 
 // ---------- 整理与核实 ----------
+// 攻略里的“第 N 天”（day-N）：同一篇的同一天记成一组（group），以后“帮我排一下”可以整组挪。
+// 和已有攻略的日子撞了（两篇都有第 1 天）时，接在已有攻略的最后一天后面，不叠在同一天。
+function postDayPlan(collected) {
+  const relative = (key) => Number(/^day-(\d+)$/.exec(key || "")?.[1]) || 0;
+  const incoming = [...(collected.items || []), ...(collected.notes || []).filter((note) => note && typeof note === "object")].map((entry) => relative(entry.dayKey)).filter(Boolean);
+  if (!incoming.length) return null;
+  const occupied = [...state.items, ...state.notes].filter((entry) => entry.group).map((entry) => memoDayIndex(state.trip, entry.dayKey)).filter(Boolean);
+  const offset = incoming.some((day) => occupied.includes(day)) ? Math.max(...occupied) : 0;
+  const batch = Date.now().toString(36);
+  return {
+    offset,
+    first: Math.min(...incoming) + offset,
+    last: Math.max(...incoming) + offset,
+    map(key) { const day = relative(key); return day ? { dayKey: `day-${day + offset}`, group: `${batch}-${String(day).padStart(2, "0")}` } : { dayKey: key || "", group: "" }; },
+  };
+}
+
 function addCollected(collected) {
   const added = [];
   let duplicates = 0;
+  const plan = postDayPlan(collected);
+  const place = (key) => (plan ? plan.map(key) : { dayKey: key || "", group: "" });
   for (const raw of collected.items || []) {
-    if (state.items.some((item) => foldName(item.name) === foldName(raw.name) && (item.dayKey || "") === (raw.dayKey || ""))) { duplicates += 1; continue; }
-    const item = { id: newId(), name: raw.name, note: raw.note || "", dayKey: raw.dayKey || "", slot: SLOT_LABELS[raw.slot] !== undefined ? raw.slot : "any", kind: KIND_LABELS[raw.kind] !== undefined ? raw.kind : "other", cityHint: raw.cityHint || "", queryJa: raw.queryJa || "", status: "pending", done: false, createdAt: Date.now() };
+    const { dayKey, group } = place(raw.dayKey);
+    // 攻略里提到的地方已经在备忘里（不管排在哪天），或同一篇里出现两次（作者去了两趟）：只留一条。
+    if (state.items.some((item) => foldName(item.name) === foldName(raw.name) && (group || (item.dayKey || "") === dayKey))) { duplicates += 1; continue; }
+    const item = { id: newId(), name: raw.name, note: raw.note || "", dayKey, slot: SLOT_LABELS[raw.slot] !== undefined ? raw.slot : "any", kind: KIND_LABELS[raw.kind] !== undefined ? raw.kind : "other", cityHint: raw.cityHint || "", queryJa: raw.queryJa || "", status: "pending", done: false, createdAt: Date.now() };
+    if (group) item.group = group;
     state.items.push(item);
     added.push(item);
   }
@@ -596,9 +634,10 @@ function addCollected(collected) {
     const owner = note.place ? added.find((item) => foldName(item.name) === foldName(note.place)) : null;
     if (owner) { if (!(owner.tips || []).some((tip) => tip.text === entry.text)) owner.tips = [...(owner.tips || []), entry]; continue; }
     if (state.notes.some((existing) => existing.text === entry.text)) continue;
-    state.notes.push({ ...entry, dayKey: typeof note.dayKey === "string" ? note.dayKey : "" });
+    const { dayKey, group } = place(typeof note.dayKey === "string" ? note.dayKey : "");
+    state.notes.push({ ...entry, dayKey, ...(group ? { group } : {}) });
   }
-  return { added, duplicates };
+  return { added, duplicates, postDays: plan };
 }
 
 async function postJson(path, body) {
@@ -670,7 +709,7 @@ async function collect(event) {
     console.warn("collect failed, using local rules:", error.code, error.message);
     collected = memoLocalParse(text, todayIso());
   }
-  const { added, duplicates } = addCollected(collected);
+  const { added, duplicates, postDays } = addCollected(collected);
   if (!online) for (const item of added) item.status = "offline";
   // 攻略里的“第 N 天”：设了出发日期的话，马上换成行程里的具体日期，和已有的日子排在一起。
   alignToTrip();
@@ -683,7 +722,7 @@ async function collect(event) {
   }
   input.value = "";
   updateCount();
-  const extra = [duplicates ? `${duplicates} 处已经在备忘里` : "", collected.truncated ? `一次最多整理 ${MEMO_MAX_ITEMS} 处，剩下的请再贴一次` : "", tripLengthHint(collected.items || [])].filter(Boolean).join("；");
+  const extra = [duplicates ? `${duplicates} 处已经在备忘里` : "", collected.truncated ? `一次最多整理 ${MEMO_MAX_ITEMS} 处，剩下的请再贴一次` : "", tripLengthHint(added.some((item) => item.group) ? postDays : null)].filter(Boolean).join("；");
   setStatus(online ? `记下了 ${added.length} 处，正在查它们各在哪里。${extra}` : `AI 暂时用不了（${collect.failure}），先按本地规则记下了 ${added.length} 处，拆得会粗一些；位置等能联网时再查。${extra}`);
   update();
   if (!online) {
@@ -751,8 +790,10 @@ function saveEdit(event) {
   item.cityHint = city;
   item.note = $("#edit-note").value.trim();
   const date = $("#edit-date").value;
+  const before = item.dayKey || "";
   if (date) item.dayKey = date;
   else if (memoParseIso(item.dayKey)) item.dayKey = "";
+  if ((item.dayKey || "") !== before) delete item.group;
   item.slot = $("#edit-slot").value;
   $("#edit-dialog").close();
   if (renamed || wrong) { Object.assign(item, { queryJa: "", localName: "", prefecture: "", city: "", area: "", region: "", sources: [] }); locate([item.id], { fresh: wrong }); }
@@ -881,7 +922,7 @@ $("#undo").addEventListener("click", undoArrangement);
 $("#edit-form").addEventListener("submit", saveEdit);
 $("#edit-clear-date").addEventListener("click", () => {
   const item = state.items.find((entry) => entry.id === state.editingId);
-  if (item) { item.dayKey = ""; update(); showToast("已取消日期"); }
+  if (item) { item.dayKey = ""; delete item.group; update(); showToast("已取消日期"); }
   $("#edit-dialog").close();
 });
 $("#edit-delete").addEventListener("click", () => {

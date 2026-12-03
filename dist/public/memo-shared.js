@@ -2,7 +2,7 @@
 // 构建时会分别拼接进两边，所以这里只写普通函数，不使用 import / export。
 
 // 日文新字体 / 繁体 → 简体。用于比较地名，不用于展示。
-const KANJI_PAIRS = "東东宮宫廣广広广島岛嶋岛岡冈長长澤泽沢泽濱滨浜滨沖冲繩绳縄绳鳥鸟愛爱靜静気气氣气徳德児儿兒儿縣县県县區区馬马葉叶賀贺庫库関关關关館馆倉仓鎌镰戸户橋桥須须瀬濑豊丰塩盐軽轻國国會会湯汤溫温門门飛飞諏诹訪访釧钏蘭兰別别見见鶴鹤龍龙竜龙滝泷瀧泷﨑崎髙高櫻樱桜樱楽乐樂乐園园銀银條条蘆芦熱热亀龟龜龟雲云奧奥歳岁勝胜帯带網网渋涩駅站蔦茑場场走走稚稚内内陸陆羽羽後后前前総总武武蔵藏衛卫錦锦糸丝魚鱼塚冢歌歌舞舞伎伎伊伊勢势紀纪淡淡路路姫姬竹竹原原鞆鞆尾尾道道呉吴萩萩備备讃赞岐岐松松阪阪諫谏対对馬马壱壹岐岐与与論论縄绳難难斎斋齋斋嵐岚稲稻閣阁黒黑頓顿環环";
+const KANJI_PAIRS = "栄荣摂摄東东宮宫廣广広广島岛嶋岛岡冈長长澤泽沢泽濱滨浜滨沖冲繩绳縄绳鳥鸟愛爱靜静気气氣气徳德児儿兒儿縣县県县區区馬马葉叶賀贺庫库関关關关館馆倉仓鎌镰戸户橋桥須须瀬濑豊丰塩盐軽轻國国會会湯汤溫温門门飛飞諏诹訪访釧钏蘭兰別别見见鶴鹤龍龙竜龙滝泷瀧泷﨑崎髙高櫻樱桜樱楽乐樂乐園园銀银條条蘆芦熱热亀龟龜龟雲云奧奥歳岁勝胜帯带網网渋涩駅站蔦茑場场走走稚稚内内陸陆羽羽後后前前総总武武蔵藏衛卫錦锦糸丝魚鱼塚冢歌歌舞舞伎伎伊伊勢势紀纪淡淡路路姫姬竹竹原原鞆鞆尾尾道道呉吴萩萩備备讃赞岐岐松松阪阪諫谏対对馬马壱壹岐岐与与論论縄绳難难斎斋齋斋嵐岚稲稻閣阁黒黑頓顿環环";
 const KANJI_MAP = new Map();
 for (let i = 0; i + 1 < KANJI_PAIRS.length; i += 2) if (KANJI_PAIRS[i] !== KANJI_PAIRS[i + 1]) KANJI_MAP.set(KANJI_PAIRS[i], KANJI_PAIRS[i + 1]);
 
@@ -112,6 +112,16 @@ function memoLocalParse(text, todayIso) {
     if (!line || (firstHeading > 0 && lineIndex < firstHeading)) return;
     // 小红书攻略里的“Day1 标题”：只决定下面几行是哪一天，标题本身不是地点。
     const headingDay = memoDayHeading(line, todayIso);
+    if (headingDay && memoCompactHeading(lines, lineIndex, todayIso)) {
+      // 日程清单的一行：地点就写在小标题后面，用“+ / 、”隔开；括号里的当作特点。清单之后的文字不再算这一天。
+      contextDay = "";
+      for (const part of memoHeadingRest(line).split(/[+＋/／、，,]/)) {
+        const match = /^([^（(]+)(?:[（(]([^）)]*)[）)])?/.exec(part.trim());
+        const name = (match?.[1] || "").trim();
+        if (name && name.length <= 20) items.push({ name, note: (match?.[2] || "").slice(0, 80), dayKey: headingDay, slot: "any", kind: "other", cityHint: contextCity, queryJa: "" });
+      }
+      return;
+    }
     if (headingDay) { contextDay = headingDay; contextCity = memoFindPlaceIn(line.replace(/^\D*\d+/, "")); return; }
     // 话题标签、“Tips：”“交通：”这类说明、坐飞机坐车的安排，都不是地点。
     if (/^#/.test(line)) return;
@@ -188,6 +198,33 @@ function memoDayHeading(line, todayIso) {
   if (!/^(?:day|d)\s*\d|^第\s*[\d一二两三四五六七八九十]/i.test(text)) return "";
   const day = memoResolveDay(text, todayIso);
   return day.dayKey.startsWith("day-") && text.indexOf(day.matched) === 0 ? day.dayKey : "";
+}
+
+// “Day1: 高雄三寺+常寂光寺 / Day2: 西芳寺 / …”这种几行连在一起的日程清单：每个小标题只管它自己这一行。
+// 清单后面的“红榜”“建议”不属于最后那一天。判断方法：上一行或下一行（跳过空行）也是“第几天”的小标题。
+function memoCompactHeading(lines, index, todayIso) {
+  const near = (step) => {
+    for (let at = index + step; at >= 0 && at < lines.length; at += step) if (String(lines[at]).trim()) return Boolean(memoDayHeading(lines[at], todayIso));
+    return false;
+  };
+  return near(-1) || near(1);
+}
+
+// 小标题里“第几天”后面的内容：“Day3☁️: 东福寺+永观堂/天授庵” → “东福寺+永观堂/天授庵”。
+function memoHeadingRest(line) {
+  return memoStripInvisible(memoStripEmoji(line)).replace(/^[^\p{L}]+/u, "").replace(/^(?:day|d)\s*\d+|^第\s*[\d一二两三四五六七八九十]+\s*[天日]?/i, "").replace(/^[\s:：｜|，,.、\-—]+/, "").trim();
+}
+
+// 攻略里的“第 N 天”是作者的第几天，不是你的。同一天的几处记成一组（group），“帮我排一下”时整组挪到住处附近的日子。
+// dayKey 是“day-3”或具体日期：换算成行程里的第几天，算不出来时返回 0。
+function memoDayIndex(trip, dayKey) {
+  const relative = /^day-(\d+)$/.exec(dayKey || "");
+  if (relative) return Number(relative[1]);
+  const date = memoParseIso(dayKey);
+  const start = memoParseIso(trip?.start);
+  if (!date || !start) return 0;
+  const index = Math.round((date.getTime() - start.getTime()) / 86400000) + 1;
+  return index >= 1 ? index : 0;
 }
 
 // ===================== 地理：县的远近、住宿城市、大城市的片区 =====================
@@ -500,6 +537,82 @@ function memoArrangeScore(items, assign, days) {
   return { splitCities, mixedDays, farDays, offStay, overCapacity, placed: Object.keys(assign).length };
 }
 
+// ===================== 攻略里的“第 N 天”：整组挪 =====================
+// 攻略作者的第 1 天不是你的第 1 天。粘贴时先按顺序摆出来（item.group 记着它来自哪篇攻略的第几天）；
+// “帮我排一下”时整组挪、不拆开：原来那天合适就尽量留着，和住处对不上、和当天别的地点离得远、或放不下时才挪；
+// 住处附近没有能放下它的日子，就整组放回“还没排日期”，写明原因。用户自己写的日期和手动拖过的地点没有 group，一律不动。
+// 比单个地点更严：一整天的安排要在住处所在的县或相邻的县。
+function memoGroupNearStay(day, item) {
+  const prefectures = (day.stay || []).map(memoStayPrefecture).filter(Boolean);
+  return !prefectures.length || prefectures.some((prefecture) => memoPrefDistance(prefecture, item.prefecture) <= 1);
+}
+
+// 返回 moves（{id: 新的 dayKey，放回未排时为 ""}，只含有变化的）、left（放回未排的及原因）、
+// items（挪过之后的全部条目，放回未排的那些不在里面，免得再被拆开单独排）。
+function memoPlaceGroups(items, days) {
+  const groups = new Map();
+  for (const item of items) if (item.group) groups.set(item.group, [...(groups.get(item.group) || []), item]);
+  if (!groups.size) return { moves: {}, left: [], items };
+  const maxCapacity = Math.max(0, ...days.map((day) => day.capacity));
+  const state = new Map(days.map((day) => [day.key, { ...day, items: items.filter((item) => !item.group && item.dayKey === day.key) }]));
+  const fits = (day, group) => {
+    if (!day || day.capacity <= 0) return false;
+    // 一整天都空着、又不是到达日或离开日时，作者一天去的几处就一天去，不按每天的上限拆开。
+    const room = day.items.length ? day.capacity - day.items.length : day.capacity >= maxCapacity ? Infinity : day.capacity;
+    if (group.length > room) return false;
+    return group.filter((item) => item.status === "located" && item.prefecture).every((item) => memoGroupNearStay(day, item) && memoNearAll(day.items, item));
+  };
+  // 大的组先挑日子（小组更容易塞进到达日这种半天），原来那天合适时优先留在原处，其次住在同一个城市、不换住处、刚好放得下的那天。
+  const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([, list]) => list);
+  const target = new Map();
+  const left = [];
+  for (const group of ordered) {
+    const current = new Set(group.map((item) => item.dayKey)).size === 1 ? group[0].dayKey : "";
+    let best = null;
+    for (const day of state.values()) {
+      if (!fits(day, group)) continue;
+      const free = day.capacity - day.items.length;
+      let score = day.key === current ? 20 : 0;
+      if (group.some((item) => item.status === "located" && memoStayCityMatch(day, item))) score += 40;
+      if ((day.stay || []).length > 1) score -= 15;
+      score += group.length <= free ? 10 - (free - group.length) : 0;
+      score -= day.index * 0.1;
+      if (!best || score > best.score) best = { day, score };
+    }
+    if (best) { best.day.items.push(...group); target.set(group, best.day.key); continue; }
+    const located = group.filter((item) => item.status === "located" && item.prefecture);
+    const nearSome = days.some((day) => day.capacity > 0 && located.every((item) => memoGroupNearStay(day, item)));
+    const reason = nearSome ? "攻略里同一天的这几处，住在附近的那几天已经排满了，先整组放回“还没排日期”。" : "攻略里同一天的这几处离你这几天住的地方都比较远，先整组放回“还没排日期”。";
+    for (const item of group) left.push({ id: item.id, reason });
+  }
+  const moves = {};
+  const leftIds = new Set(left.map((entry) => entry.id));
+  for (const [group, key] of target) for (const item of group) if (item.dayKey !== key) moves[item.id] = key;
+  for (const id of leftIds) if (items.find((item) => item.id === id).dayKey) moves[id] = "";
+  const placed = items.filter((item) => !leftIds.has(item.id)).map((item) => (moves[item.id] ? { ...item, dayKey: moves[item.id] } : item));
+  return { moves, left, items: placed };
+}
+
+// 把整组挪动的结果并进一份编排：挪到的那几天也要出现在预览里。
+function memoWithGroups(plan, grouped, days) {
+  const order = { ...plan.order };
+  const reasons = { ...plan.reasons };
+  const byId = new Map(grouped.items.map((item) => [item.id, item]));
+  for (const key of new Set(Object.values(grouped.moves).filter(Boolean))) {
+    if (order[key]?.length) continue;
+    const dayItems = grouped.items.filter((item) => (plan.assign[item.id] || item.dayKey) === key);
+    order[key] = memoOrderDay(dayItems);
+    reasons[key] = memoDayReason(order[key].map((id) => byId.get(id)));
+  }
+  return { ...plan, order, reasons, moves: grouped.moves, left: [...grouped.left, ...(plan.left || [])] };
+}
+
+// 不联网时的整套编排（页面上接口不可用时用）：先整组挪攻略的日子，再按规则排还没排日期的。
+function memoArrangeLocal(items, days) {
+  const grouped = memoPlaceGroups(items, days);
+  return memoWithGroups(memoArrangeRules(grouped.items, days), grouped, days);
+}
+
 // ===================== 备份与恢复 =====================
 // 备忘只存在这台设备的浏览器里。换手机、换浏览器，或从 Safari 改用“添加到主屏幕”打开（iPhone 上两边的数据不相通）之前，先导出一份。
 const MEMO_BACKUP_APP = "tabi-memo";
@@ -514,7 +627,7 @@ function memoParseBackup(text) {
   try { data = JSON.parse(String(text || "").trim()); } catch { return { error: "读不出来：不是 TABI 导出的备份。" }; }
   if (!data || data.app !== MEMO_BACKUP_APP || !Array.isArray(data.items)) return { error: "读不出来：不是 TABI 导出的备份。" };
   const safeSources = (list) => (Array.isArray(list) ? list : []).filter((source) => source && typeof source.title === "string" && /^https?:\/\//i.test(String(source.url || ""))).map((source) => ({ title: source.title.slice(0, 140), url: String(source.url).slice(0, 500) })).slice(0, 3);
-  const safeNote = (note) => (note && typeof note.text === "string" && typeof note.id === "string" ? { id: note.id.slice(0, 40), text: note.text.slice(0, 200), kind: typeof note.kind === "string" ? note.kind : "", source: typeof note.source === "string" ? note.source.slice(0, 300) : "", dayKey: typeof note.dayKey === "string" ? note.dayKey.slice(0, 12) : "" } : null);
+  const safeNote = (note) => (note && typeof note.text === "string" && typeof note.id === "string" ? { id: note.id.slice(0, 40), text: note.text.slice(0, 200), kind: typeof note.kind === "string" ? note.kind : "", source: typeof note.source === "string" ? note.source.slice(0, 300) : "", dayKey: typeof note.dayKey === "string" ? note.dayKey.slice(0, 12) : "", group: typeof note.group === "string" ? note.group.slice(0, 40) : "" } : null);
   const items = data.items.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && item.name.trim()).slice(0, 300).map((item) => ({
     ...Object.fromEntries(Object.entries(item).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value)).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 300) : value])),
     sources: safeSources(item.sources),
