@@ -1412,8 +1412,8 @@ function normalizeArrangePlan(parsed, items, days) {
     const sequence = [...entry.listed.filter((id) => assign[id] === entry.key || fixed.includes(id)), ...fixed.filter((id) => !entry.listed.includes(id))];
     if (!sequence.length) continue;
     order[entry.key] = sequence.map((id, index) => ({ id, index })).sort((x, y) => (MEMO_SLOT_RANK[byId.get(x.id).slot] ?? 2) - (MEMO_SLOT_RANK[byId.get(y.id).slot] ?? 2) || x.index - y.index).map((item) => item.id);
-    // 组被截短过，模型写的理由可能不再成立，改用按实际内容生成的说明。
-    reasons[entry.key] = (added.length === entry.added.length && entry.reason) || memoDayReason(sequence.map((id) => byId.get(id)));
+    // 组被截短过，模型写的理由可能不再成立，改用按实际内容生成的说明；这天没有新排入的，也按实际内容说明（模型常写错已定的那几处）。
+    reasons[entry.key] = (added.length && added.length === entry.added.length && entry.reason) || memoDayReason(sequence.map((id) => byId.get(id)));
   }
   const notes = new Map((Array.isArray(parsed?.unassigned) ? parsed.unassigned : []).map((raw) => [cleanText(raw?.id, 40), cleanText(raw?.reason, 80)]));
   const left = items.filter((item) => !item.dayKey && !assign[item.id]).map((item) => ({ id: item.id, reason: item.status !== "located" ? "还不知道它在哪，先留在“还没排日期”。" : (notes.get(item.id) || "这几天排不下了，先留在“还没排日期”。") }));
