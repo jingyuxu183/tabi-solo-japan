@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const [catalog, shared, runtime] = await Promise.all([readFile(resolve(root, "data/catalog.json"), "utf8"), readFile(resolve(root, "shared/memo.js"), "utf8"), readFile(resolve(root, "worker/runtime.js"), "utf8")]);
-const names = ["normalizeGeoName", "regionOfPrefecture", "cityMatches", "targetGeoMatches", "normalizeDiscoveryPlan", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "mustMatchPlace", "collectSearchSources", "requestedCountFromText", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup"];
+const names = ["normalizeGeoName", "regionOfPrefecture", "cityMatches", "targetGeoMatches", "normalizeDiscoveryPlan", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "mustMatchPlace", "collectSearchSources", "requestedCountFromText", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup", "memoPlaceGroups", "memoArrangeLocal", "memoDayIndex", "memoCompactHeading"];
 const dir = await mkdtemp(join(tmpdir(), "tabi-test-"));
 const file = join(dir, "runtime.mjs");
 await writeFile(file, `const ASSETS = {};\nconst CATALOG = ${catalog};\n${shared}\n${runtime}\nexport { ${names.join(", ")} };`);
@@ -335,7 +335,7 @@ test("编排请求的输入校验", () => {
   assert.equal(t.validateArrangeInput({ trip: { days: 3 }, items: [{ id: "a", name: "某处" }] }), null);
   assert.ok(t.validateArrangeInput({ trip: {}, items: [{ id: "a", name: "某处" }] }), "没设天数");
   assert.ok(t.validateArrangeInput({ trip: { days: 3 }, items: [] }));
-  assert.ok(t.validateArrangeInput({ trip: { days: 3 }, items: Array.from({ length: 41 }, (_, i) => ({ id: `i${i}`, name: "x" })) }));
+  assert.ok(t.validateArrangeInput({ trip: { days: 3 }, items: Array.from({ length: 81 }, (_, i) => ({ id: `i${i}`, name: "x" })) }));
   const normalized = t.normalizeArrangeItems([{ id: "a", name: "某处", status: "located", prefecture: "火星县", city: "x", dayKey: "day-2" }, { id: "a", name: "重复" }], { start: "2026-11-20" });
   assert.equal(normalized.length, 1);
   assert.equal(normalized[0].status, "other", "不是日本的县就当作位置未知");
@@ -558,5 +558,113 @@ test("备份：导出再导入原样恢复；不是 TABI 的备份不接受；�
   const tampered = t.memoParseBackup(JSON.stringify({ app: "tabi-memo", items: [{ id: "x", name: "某处", sources: [{ title: "坏链接", url: "javascript:alert(1)" }], evil: { nested: true } }] }));
   assert.deepEqual(tampered.items[0].sources, [], "javascript: 链接被丢掉");
   assert.equal(tampered.items[0].evil, undefined, "不认识的嵌套字段被丢掉");
+});
+// 京都红叶攻略的写法：开头几行是连着的日程清单，后面是红榜和建议。
+const KYOTO_POST = `京都红叶很美是真的，我的五天行程只有23号一天是完全晴朗
+Day1☀️: 高雄三寺+常寂光寺/宝筐院/大河内庄园
+Day2🌧️: 西芳寺
+Day3☁️: 东福寺+永观堂/天授庵/南禅寺+醍醐寺夜枫
+\t
+红榜🌹
+隔壁荣摄院也可看，小小一个，红叶掩映佛像；整体建议搭配哲学之道+银阁寺。
+实测下午一点半以后，山里的叶子就照不到阳光了`;
+test("连着的日程清单：每个小标题只管自己那一行，清单后面的红榜不算最后那天", () => {
+  const lines = KYOTO_POST.split(/\n+/);
+  assert.ok(t.memoCompactHeading(lines, 1, "2026-12-03"));
+  const parsed = { items: [{ name: "西芳寺" }, { name: "东福寺" }, { name: "荣摄院", note: "小小一个，红叶掩映佛像" }, { name: "哲学之道" }], notes: [{ text: "下午一点半后山里照不到阳光", kind: "tip", source: "实测下午一点半以后，山里的叶子就照不到阳光了" }] };
+  const result = t.normalizeMemoItems(parsed, KYOTO_POST, "2026-12-03");
+  const day = Object.fromEntries(result.items.map((item) => [item.name, item.dayKey]));
+  assert.equal(day["西芳寺"], "day-2");
+  assert.equal(day["东福寺"], "day-3");
+  assert.equal(day["荣摄院"], "", "红榜里的地点不算第 3 天");
+  assert.equal(day["哲学之道"], "");
+  assert.equal(result.notes[0].dayKey, "", "红榜后面的建议也不挂到第 3 天");
+  // 不联网的拆分：清单里的地点按各自那天记下，括号外的“夜枫”这类写法照样拆
+  const local = t.memoLocalParse(KYOTO_POST, "2026-12-03").items;
+  const localDay = Object.fromEntries(local.map((item) => [item.name, item.dayKey]));
+  assert.equal(localDay["高雄三寺"], "day-1");
+  assert.equal(localDay["大河内庄园"], "day-1");
+  assert.equal(localDay["西芳寺"], "day-2");
+  assert.equal(localDay["天授庵"], "day-3");
+  assert.ok(local.filter((item) => item.dayKey === "day-3").length <= 5, "红榜里的句子不算第 3 天");
+});
+test("分段写的攻略：Day 小标题对下面各段仍然有效", () => {
+  const text = "Day1｜住在户隐中社附近（横仓旅馆）\n【长野站 → 户隐中社】\n⸻\nDay2｜户隐神社（奥社路线）\n早上 8:00 出发\n⸻\n下午｜地狱谷雪猴公园\n公园 16:00 关门";
+  const result = t.normalizeMemoItems({ items: [{ name: "横仓旅馆" }, { name: "户隐神社" }, { name: "地狱谷雪猴公园" }] }, text, "2026-12-03");
+  assert.deepEqual(result.items.map((item) => item.dayKey), ["day-1", "day-2", "day-2"]);
+});
+test("换乘、集合用的点（某个出口、入口、出租车站、售票处）不当作地点；车站本身保留", () => {
+  const text = "长野站午饭\n从长野站东口出去\n中社附近出租车站 → 奥社入口\n一楼 Bus Information 有售票机器\n户隐神社";
+  const result = t.normalizeMemoItems({ items: ["长野站", "长野站东口", "中社附近出租车站", "奥社入口", "Bus Information", "户隐神社"].map((name) => ({ name })) }, text, "2026-12-03");
+  assert.deepEqual(result.items.map((item) => item.name), ["长野站", "户隐神社"]);
+});
+test("日文写法的寺名能对上：栄摂院 = 荣摄院", () => {
+  assert.equal(t.KANJI_MAP.get("栄"), "荣");
+  assert.equal(t.KANJI_MAP.get("摂"), "摄");
+});
+test("第几天：day-N 和具体日期都能换算成行程里的第几天", () => {
+  assert.equal(t.memoDayIndex({}, "day-3"), 3);
+  assert.equal(t.memoDayIndex({ start: "2026-12-10" }, "2026-12-12"), 3);
+  assert.equal(t.memoDayIndex({ start: "2026-12-10" }, "2026-12-01"), 0);
+  assert.equal(t.memoDayIndex({}, ""), 0);
+});
+// 攻略里的同一天是一组：group 相同、dayKey 相同。
+const G = (id, prefecture, city, dayKey, group, extra = {}) => P(id, prefecture, city, "", { dayKey, group, ...extra });
+test("攻略整组挪：和住处对得上就不动；对不上就整组挪到住处附近的日子，不拆开", () => {
+  const trip = { start: "2026-12-10", days: 8, perDay: 4, stays: ["京都", "", "", "名古屋", "长野市", "", "东京"] };
+  const days = t.memoTripDays(trip);
+  const key = (n) => days[n - 1].key;
+  const items = [
+    G("k1", "京都府", "京都市", key(1), "a-01"), G("k2", "京都府", "京都市", key(1), "a-01"),
+    G("k3", "京都府", "京都市", key(2), "a-02"),
+    // 京都那篇的第 5 天落在了“名古屋→长野”那天：离住处远，要挪
+    G("k5", "京都府", "京都市", key(5), "a-05"), G("k6", "京都府", "京都市", key(5), "a-05"),
+    // 长野那篇被接在后面，落在了第 8 天（住东京）：要挪到住长野的日子
+    G("n1", "长野县", "长野市", key(8), "b-01"), G("n2", "长野县", "长野市", key(8), "b-01"),
+    // 用户自己定的日子，不动
+    P("own", "京都府", "京都市", "", { dayKey: key(3) }),
+  ];
+  const result = t.memoPlaceGroups(items, days);
+  assert.equal(result.moves.k1, undefined, "原来那天合适的不动");
+  assert.equal(result.moves.own, undefined);
+  assert.equal(result.moves.k5, result.moves.k6, "同一组一起挪");
+  assert.ok([key(2), key(3), key(4)].includes(result.moves.k5), `京都那组挪到住京都的日子：${result.moves.k5}`);
+  assert.equal(result.moves.n1, key(6), "长野那组挪到住长野的那天");
+  assert.equal(result.moves.n2, key(6));
+});
+test("攻略整组挪：住处附近没地方时整组放回未排，不拆开单独排", () => {
+  const days = t.memoTripDays({ days: 3, perDay: 4, stays: ["京都", "京都"] });
+  const items = [
+    G("k1", "京都府", "京都市", "day-1", "a-01"),
+    G("n1", "长野县", "长野市", "day-1", "b-01"), G("n2", "长野县", "长野市", "day-1", "b-01"),
+  ];
+  const plan = t.memoArrangeLocal(items, days);
+  assert.equal(plan.moves.k1, undefined);
+  assert.equal(plan.moves.n1, "", "离京都远，整组放回未排");
+  assert.equal(plan.moves.n2, "");
+  assert.equal(plan.assign.n1, undefined, "不再被拆开单独排");
+  assert.match(plan.left.find((entry) => entry.id === "n1").reason, /整组/);
+});
+test("攻略整组挪：没写住哪时不乱动；撞在同一天的另一组挪到空着的日子", () => {
+  const days = t.memoTripDays({ days: 4, perDay: 4 });
+  const items = [
+    G("k1", "京都府", "京都市", "day-1", "a-01"), G("k2", "京都府", "京都市", "day-2", "a-02"),
+    G("n1", "长野县", "长野市", "day-1", "b-01"),
+  ];
+  const plan = t.memoArrangeLocal(items, days);
+  assert.deepEqual(Object.keys(plan.moves), ["n1"]);
+  assert.equal(plan.moves.n1, "day-3", "第 2 天是京都，长野挪到空着的第 3 天");
+  assert.ok(plan.order["day-3"].includes("n1"), "挪到的那天出现在预览里");
+});
+test("攻略整组挪：作者一天去 5 处，空着的整天可以一起放，不按每天上限拆开", () => {
+  const days = t.memoTripDays({ days: 2, perDay: 4, arrive: "afternoon" });
+  const items = ["a", "b", "c", "d", "e"].map((id) => G(id, "京都府", "京都市", "day-1", "a-01"));
+  const result = t.memoPlaceGroups(items, days);
+  assert.ok(Object.values(result.moves).every((key) => key === "day-2"), "到达日放不下，整组挪到第 2 天");
+  assert.equal(result.left.length, 0);
+});
+test("备份：攻略那一天的备忘保留所属的组", () => {
+  const restored = t.memoParseBackup(t.memoBackupText({ items: [], notes: [{ id: "n", text: "末班车 14:20", kind: "transport", dayKey: "day-6", group: "b-01" }], trip: {} }));
+  assert.equal(restored.notes[0].group, "b-01");
 });
 console.log(`Backend unit tests passed (${count})`);

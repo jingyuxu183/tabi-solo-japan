@@ -63,7 +63,7 @@ assert.match(app, /data-memo=/, "参考路线页的每个地点都能单独记�
 assert.match(app, /tabi-memo-v1/, "两页共用同一份备忘");
 for (const id of ["tripbar", "trip-edit", "arrange", "undo-bar", "trip-dialog", "trip-days", "arrange-dialog", "arrange-confirm", "today-tab"]) assert.match(home, new RegExp(`id="${id}"`), `首页缺少 #${id}`);
 assert.match(homeJs, /\/api\/arrange/, "一键编排要调用编排接口");
-assert.match(homeJs, /memoArrangeRules\(/, "接口不可用时用本地规则编排");
+assert.match(homeJs, /memoArrangeLocal\(/, "接口不可用时用本地规则编排（含攻略整组挪）");
 assert.match(homeJs, /function undoArrangement\(/, "编排可以整体撤销");
 assert.match(homeJs, /function routeUrl\(/, "每天有连线地图");
 assert.match(homeJs, /function alignToTrip\(/, "“第 N 天”要能对应到具体日期");
@@ -88,4 +88,8 @@ assert.match(home, /rel="manifest"/, "可以添加到主屏幕");
 assert.match(home, /rel="apple-touch-icon"/, "iPhone 主屏幕图标");
 assert.match(home, /id="backup-dialog"/, "有备份与恢复");
 assert.match(homeJs, /memoParseBackup\(/, "恢复前先检查备份内容");
+assert.match(homeJs, /function postDayPlan\(/, "攻略的第 N 天记成一组，和已有攻略撞了时接在后面");
+assert.match(homeJs, /if \(changedDay\) delete item\.group/, "手动拖过的地点不再跟着攻略那组挪");
+assert.match(homeJs, /notes: JSON\.stringify\(state\.notes\)/, "撤销编排时备忘也恢复");
+assert.match(homeJs, /Object\.hasOwn\(moves, item\.id\)/, "确认编排时应用整组挪动");
 console.log("Memo home page structure is present");

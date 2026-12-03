@@ -1049,7 +1049,8 @@ function memoLineDay(name, text, today) {
   for (let index = at - 1; index >= 0; index -= 1) {
     // “Day1 札幌经典Citywalk”这种小标题对下面各行都生效，即使后面带着标题文字。
     const heading = memoDayHeading(lines[index], today);
-    if (heading) return { dayKey: heading, matched: "" };
+    // 几行连着的日程清单（“Day1: …”“Day2: …”）只管自己那一行，清单后面的“红榜”“建议”不算最后那天。
+    if (heading) return memoCompactHeading(lines, index, today) ? { dayKey: "", matched: "" } : { dayKey: heading, matched: "" };
     const day = memoResolveDay(lines[index], today);
     if (!day.dayKey) continue;
     const rest = lines[index].replace(day.matched, "").replace(/(?:早上|上午|下午|晚上|傍晚)/g, "").replace(/[\s：:，,、。.\-—()（）]/g, "");
@@ -1132,6 +1133,10 @@ function normalizeMemoNotes(rawNotes, text, today = "", itemNames = []) {
   return notes.slice(0, 20);
 }
 
+// 换乘、集合用的点：车站的某个出口、入口、出租车或巴士的乘车处、售票处。攻略里常写，但它们是交通说明，不是想去的地方。
+// 只认这些结尾，不认“××站”本身：用户可能就是想去车站里吃饭、买东西。
+const MEMO_WAYPOINT = /(?:[东西南北中央八重洲丸之内]+口|入口|出口|出租车站|出租车乘车处|的士站|乘车处|上车点|乗り場|のりば|巴士站|公交站|バス停|售票处|售票机|检票口|改札口?)$|^bus\s*information$/i;
+
 function normalizeMemoItems(parsed, text, today) {
   const items = [];
   const seen = new Set();
@@ -1141,6 +1146,7 @@ function normalizeMemoItems(parsed, text, today) {
     const key = foldText(name);
     if (!name || key.length < 1) continue;
     if (!memoNameFromUserText(name, text)) { dropped += 1; console.warn("Memo item not found in user text, dropped:", name); continue; }
+    if (MEMO_WAYPOINT.test(toSimplified(name).trim())) { console.warn("Memo item is a transit point, dropped:", name); continue; }
     const prefix = memoLinePrefix(name, text);
     const modelDay = memoResolveDay(cleanText(raw?.date_text, 30), today);
     const lineDay = memoLineDay(name, text, today);
@@ -1200,6 +1206,8 @@ async function collectMemo(request, env) {
   - 纯粹的叙述、感想、夸赞（如“氛围感绝佳”“完美收官”），以及看完也不知道该做什么的句子，都不要放进 notes。
 - 小红书式的攻略：“Day1 …”“第2天 …”这类小标题下面的地点，date_text 填这个小标题里的“Day1”“第2天”。路线里用“→”连起来的每一站，凡是具体的景点、店、街区、车站，都各算一个地点；括号里的话放进 note。
 - 交通安排（如“札幌→旭川”“JR至美瑛”“晚班机回东京”）、装备、拍摄器材、话题标签（#开头）、帖子标题都不是地点；有用的交通、装备和提醒按上面的规则放进 notes，其余忽略。
+- 只是换乘、集合、买票用的点不是地点：车站的某个出口或入口（“长野站东口”“奥社入口”）、出租车站、巴士乘车处、售票处、“Bus Information”。它们的信息放进 notes（transport）。用户想在车站里吃饭、逛、买东西时，车站本身才算地点。
+- 作者明确说没去、不推荐或要避开的地方（如“清水寺更是没敢去”“不建议去××”）不要列为地点；这句提醒有用的话放进 notes（tip）。
 - 用户没写的地点一个都不要加。
 
 只输出 JSON：
@@ -1324,7 +1332,7 @@ async function locateMemo(request, env) {
 }
 
 // ===================== 编排：把还没排日期的地点分到各天 =====================
-const ARRANGE_MAX_ITEMS = 40;
+const ARRANGE_MAX_ITEMS = 80;
 
 function validateArrangeInput(value) {
   if (!value || typeof value !== "object" || !Array.isArray(value.items)) return "请求内容无效";
@@ -1344,7 +1352,7 @@ function normalizeArrangeItems(rawItems, trip) {
     seen.add(id);
     const located = raw.status === "located" && Boolean(regionOfPrefecture(raw.prefecture));
     const dayKey = memoAlignDayKey(trip, typeof raw.dayKey === "string" && (memoParseIso(raw.dayKey) || /^day-\d{1,2}$/.test(raw.dayKey)) ? raw.dayKey : "");
-    items.push({ id, name: cleanText(raw.name, 60), status: located ? "located" : "other", prefecture: located ? cleanText(raw.prefecture, 12) : "", city: located ? cleanText(raw.city, 30) : "", area: located ? cleanText(raw.area, 40) : "", kind: MEMO_KINDS.has(raw.kind) ? raw.kind : "other", slot: normalizeSlot(raw.slot), dayKey });
+    items.push({ id, name: cleanText(raw.name, 60), status: located ? "located" : "other", prefecture: located ? cleanText(raw.prefecture, 12) : "", city: located ? cleanText(raw.city, 30) : "", area: located ? cleanText(raw.area, 40) : "", kind: MEMO_KINDS.has(raw.kind) ? raw.kind : "other", slot: normalizeSlot(raw.slot), dayKey, group: cleanText(raw.group, 40) });
   }
   return items;
 }
@@ -1437,11 +1445,14 @@ async function arrangeMemo(request, env) {
   if (validationError) return json({ error: validationError }, 400);
   const trip = memoNormalizeTrip(input.trip);
   const days = memoTripDays(trip);
-  const items = normalizeArrangeItems(input.items, trip);
+  // 先把攻略里的“第 N 天”整组挪好（规则，不用模型），挪好的当作已定；放回未排的那几组不再拆开单独排。
+  const grouped = memoPlaceGroups(normalizeArrangeItems(input.items, trip), days);
+  const items = grouped.items;
+  const withGroups = (plan) => memoWithGroups(plan, grouped, days);
   const rules = memoArrangeRules(items, days);
   const movable = items.filter((item) => !item.dayKey && item.status === "located");
   // 没有可排的条目、没配置模型、或今天的 AI 次数用完时，直接用规则版。
-  if (!movable.length || !env.DEEPSEEK_API_KEY || !(await spendAiCalls(env, 1))) return json({ ...rules, source: "rules", days, usage: null });
+  if (!movable.length || !env.DEEPSEEK_API_KEY || !(await spendAiCalls(env, 1))) return json({ ...withGroups(rules), source: "rules", days, usage: null });
 
   const where = (item) => [item.prefecture, item.city, item.area].filter(Boolean).join(" ");
   const user = {
@@ -1474,7 +1485,7 @@ async function arrangeMemo(request, env) {
     result = await callDeepSeekJson(env, { system, user, maxTokens: 600 + items.length * 60, temperature: 0.1, label: "DeepSeek arranger" });
   } catch (error) {
     console.error("Arrange failed", error);
-    return json({ ...rules, source: "rules", days, usage: null });
+    return json({ ...withGroups(rules), source: "rules", days, usage: null });
   }
   const usage = result.usage ? { input: result.usage.prompt_tokens, output: result.usage.completion_tokens, total: result.usage.total_tokens } : null;
   const plan = normalizeArrangePlan(result.parsed, items, days);
@@ -1486,11 +1497,11 @@ async function arrangeMemo(request, env) {
     const filled = fillArrangePlan(plan, items, days);
     for (const candidate of [filled, plan]) {
       const score = memoArrangeScore(items, candidate.assign, days);
-      if (acceptable(score) && (candidate === filled || score.placed > 0)) return json({ ...candidate, source: "model", days, usage });
+      if (acceptable(score) && (candidate === filled || score.placed > 0)) return json({ ...withGroups(candidate), source: "model", days, usage });
     }
     console.warn("Arrange: model plan rejected", JSON.stringify({ model: memoArrangeScore(items, plan.assign, days), rules: base }));
   }
-  return json({ ...rules, source: "rules", days, usage });
+  return json({ ...withGroups(rules), source: "rules", days, usage });
 }
 
 function serveAsset(pathname) {
