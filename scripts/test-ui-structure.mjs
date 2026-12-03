@@ -84,4 +84,8 @@ assert.match(homeJs, /class="note-source"/, "改写过的备忘可以看原句")
 assert.match(homeJs, /function dayMemosHtml\(/, "挂在某天的备忘显示在那天里");
 assert.match(homeJs, /owner\.tips/, "只和某个地点有关的备忘挂到那个地点");
 assert.match(homeJs, /for \(const note of state\.notes\) if \(note\.dayKey\) note\.dayKey = memoAlignDayKey/, "设了出发日期后，备忘的“第 N 天”也换成日期");
+assert.match(home, /rel="manifest"/, "可以添加到主屏幕");
+assert.match(home, /rel="apple-touch-icon"/, "iPhone 主屏幕图标");
+assert.match(home, /id="backup-dialog"/, "有备份与恢复");
+assert.match(homeJs, /memoParseBackup\(/, "恢复前先检查备份内容");
 console.log("Memo home page structure is present");

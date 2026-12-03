@@ -5,6 +5,12 @@
 <title>ひとり TABI — 日本旅行备忘</title>
 <meta name="description" content="把想去的店和地方随手写下来，TABI 帮你拆成备忘，并查出它们各在日本的哪里。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2316252b'/%3E%3Ccircle cx='22' cy='10' r='5' fill='%23c8372d'/%3E%3Cpath d='M8 10v14h15M8 17h10' stroke='white' stroke-width='3' fill='none'/%3E%3C/svg%3E">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="TABI">
+<meta name="theme-color" content="#16252b">
 <link rel="stylesheet" href="home.css">
 <script src="memo-shared.js" defer></script><script src="memo-example.js" defer></script><script src="home.js" defer></script>
 </head>
@@ -42,6 +48,7 @@
           <button type="button" data-view="today" id="today-tab" aria-pressed="false" hidden>今天</button>
         </div>
         <button class="plain" id="copy-text" type="button">复制成文字</button>
+        <button class="plain" id="backup-open" type="button">备份</button>
         <button class="plain" id="clear-all" type="button">清空</button>
       </div>
     </div>
@@ -104,7 +111,7 @@
     </div>
     <fieldset class="stays" id="trip-stays-box">
       <legend>每晚住哪（可不填）</legend>
-      <p class="field-hint">写城市名，比如 东京、京都、博多。和前一晚一样就空着。填了以后，“帮我排一下”会把地点排到住处附近的日子。</p>
+      <p class="field-hint">写城市名，比如 京都、名古屋、长野。和前一晚一样就空着；还没决定的写“未定”。填了以后，“帮我排一下”会把地点排到住处附近的日子。</p>
       <div class="stay-grid" id="trip-stays"></div>
       <p class="field-hint is-warn" id="trip-stays-warn" hidden></p>
     </fieldset>
@@ -140,6 +147,19 @@
   <h2 id="source-title"></h2>
   <div id="source-content"></div>
   <div class="dialog-actions"><button class="plain" type="button" id="source-wrong">位置不对</button><button class="plain" type="button" data-close>关闭</button></div>
+</dialog>
+
+<dialog id="backup-dialog" aria-labelledby="backup-title">
+  <h2 id="backup-title">备份与恢复</h2>
+  <p class="field-hint">备忘只存在这台设备的这个浏览器里。换手机、换浏览器之前先导出一份。iPhone 上从 Safari 改用“添加到主屏幕”打开时，两边的数据不相通：先在 Safari 里导出，再到主屏幕的 TABI 里恢复。</p>
+  <h3>导出</h3>
+  <div class="dialog-actions"><button class="primary" type="button" id="backup-download">保存成文件</button><button class="plain" type="button" id="backup-copy">复制备份文字</button></div>
+  <h3>恢复</h3>
+  <label for="backup-input">粘贴备份文字，或选一个备份文件</label>
+  <textarea id="backup-input" rows="3" spellcheck="false"></textarea>
+  <input id="backup-file" type="file" accept=".json,application/json,text/plain">
+  <p class="field-hint is-warn" id="backup-status" role="status"></p>
+  <div class="dialog-actions"><button class="plain" type="button" id="backup-restore">用这份备份替换现在的备忘</button><button class="plain" type="button" data-close>关闭</button></div>
 </dialog>
 
 <dialog id="copy-dialog" aria-labelledby="copy-title">

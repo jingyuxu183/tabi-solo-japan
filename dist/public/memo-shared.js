@@ -298,12 +298,17 @@ function memoNormalizeTrip(raw) {
   };
 }
 
-// 每晚实际住哪：空着的沿用前一晚。返回长度为“天数 - 1”的数组。
+// 写“未定”“待定”的晚上：还没决定住哪。和“空着＝同上”不同，它打断前一晚的沿用，后面空着的也算未定，编排时这几天不按住处限制。
+const MEMO_UNDECIDED = /^(?:未定|待定|没定|还没定|不确定|\?|？)$/;
+function memoStayUndecided(value) { return MEMO_UNDECIDED.test(String(value || "").trim()); }
+
+// 每晚实际住哪：空着的沿用前一晚；“未定”的为空字符串。
 function memoNights(trip) {
   const nights = [];
   let last = "";
   for (let index = 0; index < Math.max(0, trip.days - 1); index += 1) {
-    if (trip.stays[index]) last = trip.stays[index];
+    const value = trip.stays[index];
+    if (value) last = memoStayUndecided(value) ? "" : value;
     nights.push(last);
   }
   return nights;
@@ -493,4 +498,28 @@ function memoArrangeScore(items, assign, days) {
   let splitCities = 0;
   for (const entry of cityDays.values()) if (entry.days.size > Math.ceil(entry.count / maxCapacity)) splitCities += 1;
   return { splitCities, mixedDays, farDays, offStay, overCapacity, placed: Object.keys(assign).length };
+}
+
+// ===================== 备份与恢复 =====================
+// 备忘只存在这台设备的浏览器里。换手机、换浏览器，或从 Safari 改用“添加到主屏幕”打开（iPhone 上两边的数据不相通）之前，先导出一份。
+const MEMO_BACKUP_APP = "tabi-memo";
+
+function memoBackupText({ items, notes, trip }) {
+  return JSON.stringify({ app: MEMO_BACKUP_APP, version: 1, exportedAt: new Date().toISOString(), items, notes, trip });
+}
+
+// 读备份：只接受 TABI 导出的格式，逐条检查；资料来源只留 http/https 链接，免得改过的备份文件塞进别的链接。
+function memoParseBackup(text) {
+  let data;
+  try { data = JSON.parse(String(text || "").trim()); } catch { return { error: "读不出来：不是 TABI 导出的备份。" }; }
+  if (!data || data.app !== MEMO_BACKUP_APP || !Array.isArray(data.items)) return { error: "读不出来：不是 TABI 导出的备份。" };
+  const safeSources = (list) => (Array.isArray(list) ? list : []).filter((source) => source && typeof source.title === "string" && /^https?:\/\//i.test(String(source.url || ""))).map((source) => ({ title: source.title.slice(0, 140), url: String(source.url).slice(0, 500) })).slice(0, 3);
+  const safeNote = (note) => (note && typeof note.text === "string" && typeof note.id === "string" ? { id: note.id.slice(0, 40), text: note.text.slice(0, 200), kind: typeof note.kind === "string" ? note.kind : "", source: typeof note.source === "string" ? note.source.slice(0, 300) : "", dayKey: typeof note.dayKey === "string" ? note.dayKey.slice(0, 12) : "" } : null);
+  const items = data.items.filter((item) => item && typeof item.id === "string" && typeof item.name === "string" && item.name.trim()).slice(0, 300).map((item) => ({
+    ...Object.fromEntries(Object.entries(item).filter(([, value]) => ["string", "number", "boolean"].includes(typeof value)).map(([key, value]) => [key, typeof value === "string" ? value.slice(0, 300) : value])),
+    sources: safeSources(item.sources),
+    tips: (Array.isArray(item.tips) ? item.tips : []).map(safeNote).filter(Boolean).slice(0, 10),
+  }));
+  const notes = (Array.isArray(data.notes) ? data.notes : []).map(safeNote).filter(Boolean).slice(0, 100);
+  return { items, notes, trip: memoNormalizeTrip(data.trip), exportedAt: typeof data.exportedAt === "string" ? data.exportedAt : "" };
 }

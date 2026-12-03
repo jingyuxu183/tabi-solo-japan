@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const [catalog, shared, runtime] = await Promise.all([readFile(resolve(root, "data/catalog.json"), "utf8"), readFile(resolve(root, "shared/memo.js"), "utf8"), readFile(resolve(root, "worker/runtime.js"), "utf8")]);
-const names = ["normalizeGeoName", "regionOfPrefecture", "cityMatches", "targetGeoMatches", "normalizeDiscoveryPlan", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "mustMatchPlace", "collectSearchSources", "requestedCountFromText", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes"];
+const names = ["normalizeGeoName", "regionOfPrefecture", "cityMatches", "targetGeoMatches", "normalizeDiscoveryPlan", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "mustMatchPlace", "collectSearchSources", "requestedCountFromText", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup"];
 const dir = await mkdtemp(join(tmpdir(), "tabi-test-"));
 const file = join(dir, "runtime.mjs");
 await writeFile(file, `const ASSETS = {};\nconst CATALOG = ${catalog};\n${shared}\n${runtime}\nexport { ${names.join(", ")} };`);
@@ -535,5 +535,28 @@ test("其他备忘挂到对应的那一天或那个地点；英文词也只能�
     ["南海线可能因事故延误，去机场留足时间", "day-7", ""],
     ["带伞", "", ""],
   ], "地点名不在这次认出的地点里就按天挂；原句没写 JR 的不要");
+});
+test("每晚住哪：写“未定”打断沿用，后面空着的也算未定，编排不按住处限制", () => {
+  const trip = t.memoNormalizeTrip({ days: 7, stays: ["京都", "", "", "未定", "", "长野市"] });
+  assert.deepEqual(t.memoNights(trip), ["京都", "京都", "京都", "", "", "长野市"]);
+  const days = t.memoTripDays(trip);
+  assert.deepEqual(days.map((day) => day.stay), [["京都"], ["京都"], ["京都"], ["京都"], [], ["长野市"], ["长野市"]]);
+  assert.ok(t.memoStayUndecided("待定") && t.memoStayUndecided(" ？ ") && !t.memoStayUndecided("京都"));
+  // 未定的那几天，名古屋的地点也能排进去
+  const plan = t.memoArrangeRules([P("n1", "爱知县", "名古屋市", "荣")], days);
+  assert.equal(plan.assign.n1, days[4].key);
+});
+test("备份：导出再导入原样恢复；不是 TABI 的备份不接受；资料来源只留网页链接", () => {
+  const state = { items: [{ id: "a", name: "清水寺", dayKey: "day-2", status: "located", prefecture: "京都府", city: "京都", sources: [{ title: "官网", url: "https://example.jp" }], tips: [{ id: "t", text: "早去人少", kind: "tip" }] }], notes: [{ id: "n", text: "关西机场→京都站：Haruka", kind: "transport", source: "", dayKey: "day-1" }], trip: { start: "2026-12-10", days: 10, stays: ["京都", "", "", "未定"] } };
+  const restored = t.memoParseBackup(t.memoBackupText(state));
+  assert.equal(restored.items[0].name, "清水寺");
+  assert.equal(restored.items[0].tips[0].text, "早去人少");
+  assert.equal(restored.notes[0].dayKey, "day-1");
+  assert.deepEqual(restored.trip.stays, ["京都", "", "", "未定"]);
+  assert.ok(t.memoParseBackup("随便一段文字").error);
+  assert.ok(t.memoParseBackup(JSON.stringify({ app: "other", items: [] })).error);
+  const tampered = t.memoParseBackup(JSON.stringify({ app: "tabi-memo", items: [{ id: "x", name: "某处", sources: [{ title: "坏链接", url: "javascript:alert(1)" }], evil: { nested: true } }] }));
+  assert.deepEqual(tampered.items[0].sources, [], "javascript: 链接被丢掉");
+  assert.equal(tampered.items[0].evil, undefined, "不认识的嵌套字段被丢掉");
 });
 console.log(`Backend unit tests passed (${count})`);

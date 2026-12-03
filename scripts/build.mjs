@@ -24,6 +24,11 @@ for (const name of ["index.html", "home.css", "home.js", "memo-example.js", "cla
 for (const name of ["tokyo.jpg", "osaka.jpg"]) {
   assets[`/${name}`] = { kind: "base64", type: "image/jpeg", body: (await readFile(resolve(root, "web", name))).toString("base64") };
 }
+// “添加到主屏幕”用的图标和说明文件
+for (const name of ["icon-180.png", "icon-192.png", "icon-512.png"]) {
+  assets[`/${name}`] = { kind: "base64", type: "image/png", body: (await readFile(resolve(root, "web", name))).toString("base64") };
+}
+assets["/manifest.webmanifest"] = { kind: "text", type: "application/manifest+json; charset=utf-8", body: await readFile(resolve(root, "web/manifest.webmanifest"), "utf8") };
 
 // shared/memo.js 是浏览器与 Worker 共用的备忘整理逻辑：页面以 /memo-shared.js 加载，Worker 直接拼接在前面。
 const shared = await readFile(resolve(root, "shared/memo.js"), "utf8");

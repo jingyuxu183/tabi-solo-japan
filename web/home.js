@@ -103,7 +103,8 @@ function staySummary() {
     if (runs.length && runs.at(-1).city === city) runs.at(-1).count += 1; else runs.push({ city, count: 1 });
   }
   const named = runs.filter((run) => run.city);
-  if (named.length) return `住${named.map((run) => `${run.city} ${run.count} 晚`).join("、")}`;
+  const undecided = runs.filter((run) => !run.city).reduce((sum, run) => sum + run.count, 0);
+  if (named.length) return `住${named.map((run) => `${run.city} ${run.count} 晚`).join("、")}${undecided ? `，${undecided} 晚未定` : ""}`;
   return state.trip.days >= 2 ? "每晚住哪还没填" : "";
 }
 
@@ -113,7 +114,7 @@ function renderStayInputs(values) {
   const nights = Number.isInteger(days) && days >= 2 && days <= 14 ? days - 1 : 0;
   // 一直显示这一栏：天数没填时说明先填天数，免得用户根本不知道能写住哪。
   $("#trip-stays").innerHTML = nights
-    ? Array.from({ length: nights }, (_, index) => `<label>第 ${index + 1} 晚<input data-stay="${index}" maxlength="20" placeholder="${index ? "同上" : "例如 东京"}" value="${escapeHtml(values[index] || "")}"></label>`).join("")
+    ? Array.from({ length: nights }, (_, index) => `<label>第 ${index + 1} 晚<input data-stay="${index}" maxlength="20" placeholder="${index ? "同上" : "例如 京都"}" value="${escapeHtml(values[index] || "")}"></label>`).join("")
     : `<p class="field-hint">${days === 1 ? "只去一天，不用填住哪。" : "先填上面的“一共几天”，这里会列出每一晚。"}</p>`;
   checkStays();
 }
@@ -124,7 +125,7 @@ function currentStayValues() {
 
 // 认不出的城市当场提示：编排时不会按它分配，免得用户以为写了就生效。
 function checkStays() {
-  const unknown = [...new Set(currentStayValues().filter((value) => value && !memoStayPrefecture(value)))];
+  const unknown = [...new Set(currentStayValues().filter((value) => value && !memoStayUndecided(value) && !memoStayPrefecture(value)))];
   const warn = $("#trip-stays-warn");
   warn.hidden = !unknown.length;
   warn.textContent = unknown.length ? `认不出“${unknown.join("”“")}”在哪个县，编排时不会按它分配。可以换成附近的大城市名。` : "";
@@ -811,6 +812,54 @@ $("#compose-form").addEventListener("submit", collect);
 $("#memo-input").addEventListener("input", updateCount);
 $("#fill-sample").addEventListener("click", () => { $("#memo-input").value = SAMPLE; updateCount(); $("#memo-input").focus(); });
 $("#copy-text").addEventListener("click", copyText);
+
+// ---------- 备份与恢复 ----------
+function backupFileName() { return `tabi-backup-${todayIso()}.json`; }
+
+$("#backup-open").addEventListener("click", () => {
+  $("#backup-input").value = "";
+  $("#backup-file").value = "";
+  $("#backup-status").textContent = "";
+  backupRestoreArmed = false;
+  $("#backup-restore").textContent = "用这份备份替换现在的备忘";
+  $("#backup-dialog").showModal();
+});
+$("#backup-download").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([memoBackupText(state)], { type: "application/json" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = backupFileName();
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  $("#backup-status").textContent = `已生成 ${backupFileName()}。iPhone 上会存到“文件”App 的“下载”里。`;
+});
+$("#backup-copy").addEventListener("click", async () => {
+  try { await navigator.clipboard.writeText(memoBackupText(state)); $("#backup-status").textContent = "备份文字已复制，可以粘贴到备忘录或发给自己。"; }
+  catch { $("#backup-input").value = memoBackupText(state); $("#backup-input").select(); $("#backup-status").textContent = "浏览器没有允许自动复制，备份文字已放在上面的框里，请手动全选复制。"; }
+});
+$("#backup-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  if (file) $("#backup-input").value = await file.text();
+});
+// 恢复会覆盖现在的备忘：第一次点只说明会替换多少，再点一次才替换。
+let backupRestoreArmed = false;
+$("#backup-restore").addEventListener("click", () => {
+  const parsed = memoParseBackup($("#backup-input").value);
+  if (parsed.error) { $("#backup-status").textContent = parsed.error; backupRestoreArmed = false; return; }
+  if (!backupRestoreArmed) {
+    backupRestoreArmed = true;
+    $("#backup-status").textContent = `这份备份有 ${parsed.items.length} 处地点、${parsed.notes.length} 条其他备忘。现在的 ${state.items.length} 处会被替换，再点一次确认。`;
+    $("#backup-restore").textContent = "确认替换";
+    return;
+  }
+  Object.assign(state, { items: parsed.items, notes: parsed.notes, trip: parsed.trip, undo: null, proposal: null, nearbyId: null });
+  backupRestoreArmed = false;
+  $("#backup-dialog").close();
+  update();
+  showToast(`已恢复 ${parsed.items.length} 处`);
+});
 $("#clear-all").addEventListener("click", () => $("#clear-dialog").showModal());
 // 清空就是从头开始：地点、其他备忘，连同行程设置（出发日期、天数、每晚住哪）都清掉。
 $("#clear-confirm").addEventListener("click", () => { state.items = []; state.notes = []; state.undo = null; state.proposal = null; state.nearbyId = null; state.trip = memoNormalizeTrip({}); $("#clear-dialog").close(); update(); setStatus(""); showToast("已清空"); });
