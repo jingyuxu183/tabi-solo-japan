@@ -1,0 +1,15 @@
+{
+  "name": "TABI 旅行备忘",
+  "short_name": "TABI",
+  "description": "把想去的店和地方随手写下来，TABI 帮你拆成备忘，查出它们在日本的哪里，再按天排好。",
+  "lang": "zh-CN",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef0ee",
+  "theme_color": "#16252b",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
