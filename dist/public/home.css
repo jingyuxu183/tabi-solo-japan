@@ -129,15 +129,10 @@ a { color: inherit; }
 .item.is-done .item-name, .item.is-done .item-note { color: #8c9a9c; text-decoration: line-through; text-decoration-thickness: 1px; }
 
 .notes { margin-top: 30px; }
-.notes h3, .classic-entry h3 { font-size: 16px; font-weight: 800; }
+.notes h3 { font-size: 16px; font-weight: 800; }
 .notes ul { margin-top: 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; }
 .notes li { display: flex; justify-content: space-between; gap: 10px; padding: 10px 14px; font-size: 15px; }
 .notes li + li { border-top: 1px solid var(--rule); }
-.classic-entry { margin-top: 40px; padding: 18px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; background: var(--paper); border: 1px solid var(--rule); border-left: 4px solid var(--stamp); border-radius: 6px; }
-.classic-entry p { margin-top: 4px; font-size: 14px; color: var(--muted); max-width: 34em; }
-.classic-entry h3 { font-size: 18px; }
-.outline-link { padding: 10px 18px; border: 1.5px solid var(--ink); border-radius: 6px; font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap; }
-.outline-link:hover { background: var(--ink); color: #fff; }
 .empty a { color: var(--ink); font-weight: 700; text-underline-offset: 3px; }
 
 /* ---------- 行程与编排 ---------- */
@@ -222,8 +217,7 @@ dialog input, dialog select, dialog textarea { width: 100%; padding: 10px 11px; 
 }
 @media (max-width: 520px) {
   .bar-link { padding: 7px 10px; font-size: 13px; }
-  .classic-entry { align-items: flex-start; flex-direction: column; }
-  .item { grid-template-columns: 30px minmax(0, 1fr); }
+    .item { grid-template-columns: 30px minmax(0, 1fr); }
   .item-side { grid-column: 2; margin-left: -9px; }
   .item[data-drag] { grid-template-columns: 30px minmax(0, 1fr) 34px; }
   .item[data-drag] .item-side { grid-column: 2 / 4; }

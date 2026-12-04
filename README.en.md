@@ -63,11 +63,11 @@ On the road
 
 ## How it got here
 
-The first version was a typical AI route planner: choose a city, days and interests, get a route. Once it was built, I realised I never used it. I always knew where I wanted to go from Xiaohongshu; what I lacked was a way to sort and schedule it. So I rebuilt it as a trip memo. The route generator is still on the "参考路线" (sample routes) page for people without ideas yet.
+The first version was a typical AI route planner: choose a city, days and interests, get a route. Once it was built, I realised I never used it. I always knew where I wanted to go from Xiaohongshu; what I lacked was a way to sort and schedule it. So I rebuilt it as a trip memo. Later I removed the route generator page too, to put the effort into arranging.
 
 Most changes since then came from real use. For example, pasting a Kyoto guide and a Nagano guide in a row put both Day 1s on the same day, which led to treating each guide day as a group that moves as a whole.
 
-Besides trying it on real guides, there are two online evaluations: memo parsing on 5 inputs with 22 places (including made-up shops, places outside Japan and chain stores) and arrangement on 3 trips with expected answers, all passing across repeated runs. 85 offline unit tests also run on every pull request.
+Besides trying it on real guides, there are two online evaluations: memo parsing on 5 inputs with 22 places (including made-up shops, places outside Japan and chain stores) and arrangement on 3 trips with expected answers, all passing across repeated runs. 73 offline unit tests also run on every pull request.
 
 ## Appendix: technical notes
 
@@ -78,15 +78,12 @@ API:
 - `POST /api/collect`: split text into memo items
 - `POST /api/locate`: find where each place is
 - `POST /api/arrange`: assign unscheduled places to days
-- `POST /api/plan`, `POST /api/discover`: route generation and web discovery for the sample routes page
 
 ```text
 web/index.html, home.css, home.js      memo home page
-web/classic.html, style.css, app.js    sample routes page
 web/memo-example.js                    sample data for the home page
 shared/memo.js                         date parsing, local splitting, rule-based arranging; shared by browser and Worker
 worker/runtime.js                      server
-data/catalog.json                      place list for the sample routes page
 scripts/                               build, tests, evals, local server
 HANDOFF.md                             detailed development notes (Chinese)
 ```
@@ -103,7 +100,7 @@ npm run dev           # serve at http://localhost:8787
 
 `npm run dev` reads `DEEPSEEK_API_KEY` and `TAVILY_API_KEY` from the environment.
 
-Online evaluations against the real APIs: `npm run eval`, `npm run eval:memo`, `npm run eval:arrange`.
+Online evaluations against the real APIs: `npm run eval:memo`, `npm run eval:arrange`.
 
 ### Deployment
 
@@ -120,5 +117,3 @@ npm run deploy                                     # afterwards
 ## Author
 
 Tony. A personal project, and the tool I use for my own solo trips to Japan. The two photos at the top are mine: Tokyo Tower, and Mount Fuji from Lake Kawaguchi.
-
-The place list on the sample routes page is compiled from public sources. The two city photos on that page are from Wikimedia Commons, credited at the bottom of that page.

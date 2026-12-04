@@ -6,18 +6,14 @@ import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const [catalog, shared, runtime] = await Promise.all([readFile(resolve(root, "data/catalog.json"), "utf8"), readFile(resolve(root, "shared/memo.js"), "utf8"), readFile(resolve(root, "worker/runtime.js"), "utf8")]);
-const names = ["normalizeGeoName", "regionOfPrefecture", "cityMatches", "targetGeoMatches", "normalizeDiscoveryPlan", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "mustMatchPlace", "collectSearchSources", "requestedCountFromText", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup", "memoPlaceGroups", "memoArrangeLocal", "memoDayIndex", "memoCompactHeading"];
+const [shared, runtime] = await Promise.all([readFile(resolve(root, "shared/memo.js"), "utf8"), readFile(resolve(root, "worker/runtime.js"), "utf8")]);
+const names = ["normalizeGeoName", "regionOfPrefecture", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "collectSearchSources", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup", "memoPlaceGroups", "memoArrangeLocal", "memoDayIndex", "memoCompactHeading"];
 const dir = await mkdtemp(join(tmpdir(), "tabi-test-"));
 const file = join(dir, "runtime.mjs");
-await writeFile(file, `const ASSETS = {};\nconst CATALOG = ${catalog};\n${shared}\n${runtime}\nexport { ${names.join(", ")} };`);
+await writeFile(file, `const ASSETS = {};\n${shared}\n${runtime}\nexport { ${names.join(", ")} };`);
 const t = await import(pathToFileURL(file).href);
 let count = 0;
 const test = (name, fn) => { try { fn(); count += 1; } catch (error) { console.error(`✗ ${name}`); throw error; } };
-
-const input = { query: "", base: "tokyo", month: 10, interests: [] };
-const plan = (query, raw) => t.normalizeDiscoveryPlan({ target: {}, queries: [{ query: "a" }, { query: "b" }], ...raw }, { ...input, query });
-const intent = (target, extra = {}) => ({ target: { regions: [], prefectures: [], city: "", named_places: [], ...target }, must_match: [], ...extra });
 
 test("汉字对照表不会把简体字改坏", () => {
   for (const [from, to] of t.KANJI_MAP) assert.notEqual(from, to);
@@ -38,62 +34,6 @@ test("县名可以反推地区", () => {
   assert.equal(t.regionOfPrefecture("宫城县"), "东北");
   assert.equal(t.regionOfPrefecture("京都府"), "关西");
   assert.equal(t.regionOfPrefecture("不存在县"), "");
-});
-test("城市允许包含关系，但不同城市不相等", () => {
-  assert.ok(t.cityMatches("仙台市青葉区", "仙台"));
-  assert.ok(t.cityMatches("大阪市", "大阪"));
-  assert.ok(!t.cityMatches("名取市", "仙台"));
-  assert.ok(!t.cityMatches("", "仙台"));
-});
-test("目的地只校验到县：广岛县内的其他城市可以通过", () => {
-  const target = intent({ regions: ["中国地方"], prefectures: ["广岛县"], city: "广岛" });
-  assert.ok(t.targetGeoMatches({ region: "中国地方", prefecture: "广岛县", city: "竹原市" }, target, false));
-  assert.ok(t.targetGeoMatches({ region: "", prefecture: "広島県", city: "福山市" }, target, false), "漏写地区时用县名反推");
-  assert.ok(!t.targetGeoMatches({ region: "中国地方", prefecture: "冈山县", city: "仓敷市" }, target, false));
-  assert.ok(!t.targetGeoMatches({ region: "九州", prefecture: "福冈县", city: "福冈" }, target, false));
-});
-test("具体场所校验城市：仙台的店必须在仙台", () => {
-  const target = intent({ regions: ["东北"], prefectures: ["宫城县"], city: "仙台" });
-  assert.ok(t.targetGeoMatches({ region: "东北", prefecture: "宮城県", city: "仙台市青葉区" }, target, true));
-  assert.ok(!t.targetGeoMatches({ region: "东北", prefecture: "宫城县", city: "松岛町" }, target, true));
-  assert.ok(!t.targetGeoMatches({ region: "关东", prefecture: "东京都", city: "涩谷区" }, target, true));
-});
-test("东京的具体场所按都匹配，区名不同也通过", () => {
-  const target = intent({ regions: ["关东"], prefectures: ["东京都"], city: "东京" });
-  assert.ok(t.targetGeoMatches({ region: "关东", prefecture: "東京都", city: "渋谷区" }, target, true));
-  assert.ok(!t.targetGeoMatches({ region: "关东", prefecture: "神奈川县", city: "横滨" }, target, true));
-});
-test("模型判断优先于关键词", () => {
-  assert.equal(plan("想找有寺庙的安静小城", { task_type: "destination_discovery" }).task_type, "destination_discovery");
-  assert.equal(plan("九州能看海的小城市，最好有好吃的拉面", { task_type: "destination_discovery" }).task_type, "destination_discovery");
-  assert.equal(plan("适合买古着的街区", { task_type: "destination_discovery" }).entity_type, "other");
-  assert.equal(plan("推荐三个仙台的牛舌店", { task_type: "place_search", entity_type: "restaurant" }).task_type, "place_search");
-});
-test("模型没给任务类型时用关键词兜底", () => {
-  assert.equal(plan("推荐两家东京咖啡店", {}).task_type, "place_search");
-  assert.equal(plan("推荐两家东京咖啡店", {}).entity_type, "cafe");
-  assert.equal(plan("九州能看海的小城市", {}).task_type, "destination_discovery");
-});
-test("找目的地时县市同名的地名按县理解", () => {
-  const hiroshima = plan("广岛有什么安静的街区", { task_type: "destination_discovery", target: { regions: ["中国地方"], prefectures: [], city: "广岛" } });
-  assert.equal(hiroshima.target.city, "");
-  assert.deepEqual(hiroshima.target.prefectures, ["广岛"]);
-  const sendai = plan("仙台有哪些老街区", { task_type: "destination_discovery", target: { regions: ["东北"], prefectures: ["宫城县"], city: "仙台" } });
-  assert.equal(sendai.target.city, "仙台", "非县名的城市保持不变");
-  const cafe = plan("推荐两家广岛咖啡店", { task_type: "place_search", entity_type: "cafe", target: { regions: ["中国地方"], prefectures: ["广岛县"], city: "广岛" } });
-  assert.equal(cafe.target.city, "广岛", "找具体场所时保留城市");
-});
-test("数量以用户原话为准", () => {
-  assert.equal(plan("推荐三个仙台的牛舌店", { task_type: "place_search", requested_count: 5 }).requested_count, 3);
-  assert.equal(plan("推荐两家东京咖啡店", { task_type: "place_search" }).requested_count, 2);
-  assert.equal(plan("九州能看海的小城市", { task_type: "destination_discovery" }).requested_count, 6);
-});
-test("“一个人”不是结果数量", () => {
-  assert.equal(t.requestedCountFromText("德岛适合一个人慢慢逛的地方"), null);
-  assert.equal(t.requestedCountFromText("适合一个人吃饭的店，推荐两家"), 2);
-  assert.equal(t.requestedCountFromText("推荐3家拉面店"), 3);
-  assert.equal(plan("德岛适合一个人慢慢逛的地方", { task_type: "destination_discovery" }).requested_count, 6);
-  assert.equal(plan("东京适合一个人去的咖啡店", { task_type: "place_search" }).requested_count, 4);
 });
 test("来源分级", () => {
   assert.equal(t.sourceTier("https://www.jnto.go.jp/x"), "official");
@@ -119,12 +59,6 @@ test("场所名称必须出现在所引用的资料里", () => {
   assert.ok(t.nameGroundedInEvidence({ name: "利久", local_name: "利久（りきゅう）" }, [0], sources));
   assert.ok(!t.nameGroundedInEvidence({ name: "味太助 本店", local_name: "味太助 本店" }, [0], sources), "资料里没有这家店");
   assert.ok(!t.nameGroundedInEvidence({ name: "Sunny Cafe", local_name: "SUNNY CAFE" }, [1], sources), "只匹配到通用词不算");
-});
-test("必须匹配的条件会在完整证据里查找", () => {
-  const long = "あ".repeat(300);
-  const sources = [{ title: "店舗案内", snippet: `${long} 名物は牛たん定食です。` }];
-  assert.ok(t.mustMatchPlace({ name: "某店", category: "" }, [0], sources, intent({}, { must_match: ["牛舌"] })), "证据在 80 字之后也要能匹配到");
-  assert.ok(!t.mustMatchPlace({ name: "某店", category: "" }, [0], sources, intent({}, { must_match: ["拉面"] })));
 });
 
 // ===== 备忘收件箱 =====
