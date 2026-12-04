@@ -172,7 +172,7 @@ function dayLabelBase(dayKey) {
   const date = memoParseIso(dayKey);
   if (!date) return { text: dayKey };
   const sameYear = date.getUTCFullYear() === new Date().getFullYear();
-  return { num: `${sameYear ? "" : `${date.getUTCFullYear()}/`}${date.getUTCMonth() + 1}/${date.getUTCDate()}`, week: WEEKDAYS[date.getUTCDay()], spoken: `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${WEEKDAYS[date.getUTCDay()]}` };
+  return { num: `${sameYear ? "" : `${date.getUTCFullYear()}/`}${date.getUTCMonth() + 1}/${date.getUTCDate()}`, week: WEEKDAYS[date.getUTCDay()], dow: date.getUTCDay(), spoken: `${date.getUTCMonth() + 1}月${date.getUTCDate()}日 ${WEEKDAYS[date.getUTCDay()]}` };
 }
 
 function daySortValue(dayKey) {
@@ -318,7 +318,7 @@ function renderByDate(onlyKey = null) {
   const html = [...groups.entries()].filter(([dayKey]) => onlyKey === null || dayKey === onlyKey).sort((a, b) => daySortValue(a[0]).localeCompare(daySortValue(b[0]))).map(([dayKey, items]) => {
     const label = dayLabel(dayKey);
     const head = label.num
-      ? `<span class="daymark-num">${label.num}</span><span class="daymark-week">${label.week}</span>`
+      ? `<span class="daymark-num">${label.num}</span><span class="daymark-week${label.dow === 6 ? " is-sat" : label.dow === 0 ? " is-sun" : ""}">${label.week}</span>`
       : `<span class="daymark-text">${escapeHtml(label.text)}</span>`;
     const chips = `${label.today ? '<span class="daymark-chip is-today">今天</span>' : ""}${label.trip ? `<span class="daymark-chip">${label.trip}</span>` : ""}${label.stay ? `<span class="daymark-chip is-stay">${escapeHtml(label.stay)}</span>` : ""}`;
     const route = dayKey ? routeUrl(items) : "";

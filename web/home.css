@@ -87,7 +87,10 @@ a { color: inherit; }
 /* 日期标题：日历撕页 */
 .daymark { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 14px; background: var(--paper); border: 1px solid var(--rule); border-radius: 6px 6px 0 0; }
 .daymark-num { font-family: var(--num); font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -0.5px; }
-.daymark-week { display: grid; place-items: center; min-width: 40px; height: 26px; padding: 0 7px; border-radius: 4px; background: var(--stamp); color: #fff; font-size: 13px; font-weight: 700; }
+/* 星期按日本日历的习惯：平日中性，周六蓝、周日红。红色主要留给按钮和警告，不在每一天都出现。 */
+.daymark-week { display: grid; place-items: center; min-width: 40px; height: 26px; padding: 0 7px; border-radius: 4px; background: rgba(22, 37, 43, .08); color: var(--ink); font-size: 13px; font-weight: 700; }
+.daymark-week.is-sat { background: #e6eef6; color: #2c5f8a; }
+.daymark-week.is-sun { background: #fbe9e6; color: var(--stamp-dark); }
 .daymark-text { font-size: 19px; font-weight: 800; }
 .daymark-count { margin-left: auto; font-size: 13px; color: var(--muted); white-space: nowrap; }
 .daymark.is-loose { border-style: dashed; background: transparent; }
