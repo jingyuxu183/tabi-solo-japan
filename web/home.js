@@ -75,9 +75,10 @@ function alignToTrip() {
   for (const note of state.notes) if (note.dayKey) note.dayKey = memoAlignDayKey(state.trip, note.dayKey);
 }
 
-// 一条备忘的显示：类别标签、内容、可展开的原句、删除。挂在某天、某个地点下，或在“其他备忘”里，都用这一个样子。
+// 一条备忘的显示：平时只占一行（类别 + 内容）；点一下展开，才看到原句和“删除”。挂在某天、某个地点下，或在“其他备忘”里，都用这一个样子。
 function memoNoteHtml(note, removeAttr) {
-  return `${NOTE_KIND_LABELS[note.kind] ? `<span class="tag">${NOTE_KIND_LABELS[note.kind]}</span>` : ""}<span>${escapeHtml(note.text)}</span>${note.source ? `<details class="note-source"><summary>原文</summary>${escapeHtml(note.source)}</details>` : ""}<button class="linkish" type="button" ${removeAttr}>删除</button>`;
+  const kind = NOTE_KIND_LABELS[note.kind] ? `<span class="memo-kind">${NOTE_KIND_LABELS[note.kind]}</span>` : "";
+  return `<details class="memo"><summary>${kind}<span class="memo-text">${escapeHtml(note.text)}</span></summary><div class="memo-more">${note.source ? `<p class="memo-source">原文：${escapeHtml(note.source)}</p>` : ""}<button class="linkish" type="button" ${removeAttr}>删除这条</button></div></details>`;
 }
 
 // 攻略分了几天时说一句它被摆在了哪几天、之后怎么调。不替用户改行程。
@@ -204,23 +205,32 @@ function mapUrl(item) {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`;
 }
 
+// 卡片上的位置：有市就不写县（“长野市 · 户隐”），只知道县的写县。
+function placeShort(item) {
+  if (item.status !== "located") return "";
+  return [item.city || item.prefecture, item.area].filter(Boolean).join(" · ");
+}
+
+// 地点下面的一行说明：位置 · 类型 · 时段，最后一个是“依据”或“查具体位置”。都在一行里，不再一个个小标签。
 function whereHtml(item, { showDay }) {
   const parts = [];
+  let action = "";
   if (item.status === "located") {
-    parts.push(`<span class="place" style="--line:${REGION_COLORS[item.region] || "#8a979b"}">${escapeHtml(placeText(item, !showDay))}</span>`);
-    // 按用户写的城市定位的：说明来历，需要街区和资料来源时再联网查。
-    if (item.precision === "city") parts.push(`<span class="tag">按你写的城市</span><button class="linkish" type="button" data-precise="${item.id}">查具体位置</button>`);
+    // 按用户写的城市定位的：只知道大致在哪（标“大致”），需要街区和资料来源时再联网查。
+    const rough = item.precision === "city";
+    parts.push(`<span class="place" style="--line:${REGION_COLORS[item.region] || "#8a979b"}">${escapeHtml(showDay ? placeText(item, false) : placeShort(item))}${rough ? '<span class="rough">（大致）</span>' : ""}</span>`);
+    if (rough) action = `<button class="linkish" type="button" data-precise="${item.id}">查具体位置</button>`;
   }
   else if (item.status === "pending" || item.status === "queued") parts.push('<span class="pending">正在查它在哪</span>');
   else if (item.status === "chain") parts.push("<span>连锁店，有多家分店。写上城市能查到具体哪一家</span>");
   else if (item.status === "outside_japan") parts.push("<span>看起来不在日本，先原样留着</span>");
   else if (item.status === "unverified") parts.push("<span>没查到可靠资料，先按你写的留着</span>");
   else parts.push(`<span>还没查位置</span><button class="linkish" type="button" data-relocate="${item.id}">现在查</button>`);
-  if (KIND_LABELS[item.kind]) parts.push(`<span class="tag">${KIND_LABELS[item.kind]}</span>`);
-  if (SLOT_LABELS[item.slot]) parts.push(`<span class="tag is-time">${SLOT_LABELS[item.slot]}</span>`);
-  if (showDay && item.dayKey) { const label = dayLabel(item.dayKey); parts.push(`<span class="tag is-time">${escapeHtml(label.num ? `${label.num} ${label.week}` : label.text)}</span>`); }
-  if (item.sources?.length) parts.push(`<button class="linkish" type="button" data-source="${item.id}">依据</button>`);
-  return parts.join("");
+  if (KIND_LABELS[item.kind]) parts.push(`<span>${KIND_LABELS[item.kind]}</span>`);
+  if (SLOT_LABELS[item.slot]) parts.push(`<span class="is-time">${SLOT_LABELS[item.slot]}</span>`);
+  if (showDay && item.dayKey) { const label = dayLabel(item.dayKey); parts.push(`<span class="is-time">${escapeHtml(label.num ? `${label.num} ${label.week}` : label.text)}</span>`); }
+  if (item.sources?.length) action = `<button class="linkish" type="button" data-source="${item.id}">依据</button>`;
+  return parts.join('<span class="dot" aria-hidden="true">·</span>') + action;
 }
 
 function itemHtml(item, options) {
@@ -229,7 +239,7 @@ function itemHtml(item, options) {
     <div class="item-main">
       <div><span class="item-name">${escapeHtml(item.name)}</span>${item.localName && foldName(item.localName) !== foldName(item.name) ? `<span class="item-local">${escapeHtml(item.localName)}</span>` : ""}</div>
       ${item.note ? `<p class="item-note">${escapeHtml(item.note)}</p>` : ""}
-      ${(item.tips || []).map((tip) => `<p class="item-tip">${memoNoteHtml(tip, `data-remove-tip="${item.id}:${tip.id}"`)}</p>`).join("")}
+      ${item.tips?.length ? `<div class="item-tips">${item.tips.map((tip) => memoNoteHtml(tip, `data-remove-tip="${item.id}:${tip.id}"`)).join("")}</div>` : ""}
       <p class="item-where">${whereHtml(item, options)}</p>
       ${state.nearbyId === item.id && canNearby(item) ? `<p class="item-nearby">附近找：${NEARBY.map(([label, word]) => `<a href="${nearbyUrl(item, word)}" target="_blank" rel="noreferrer">${label}</a>`).join("")}<span>在谷歌地图里打开</span></p>` : ""}
     </div>

@@ -105,7 +105,11 @@ a { color: inherit; }
 .item-name { font-size: 18px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
 .item-local { margin-left: 8px; font-size: 12px; color: var(--muted); font-weight: 400; }
 .item-note { margin-top: 1px; font-size: 15px; }
-.item-where { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 13px; color: var(--muted); }
+.item-where { margin-top: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 13px; color: var(--muted); }
+.item-where .dot { color: #b5bfc0; }
+.item-where .rough { margin-left: -5px; color: var(--muted); font-size: 12px; }
+.item-where .is-time { color: var(--stamp-dark); }
+.item-where .linkish { margin-left: 4px; font-size: 12px; }
 .place { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
 .place::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--line, #8a979b); }
 .tag { padding: 0 7px; border-radius: 3px; background: rgba(22, 37, 43, .07); font-size: 12px; line-height: 20px; color: var(--muted); white-space: nowrap; }
@@ -238,20 +242,23 @@ fieldset.stays legend { padding: 0; font-size: 13px; color: var(--muted); }
 .daymark-chip.is-stay { background: rgba(22, 37, 43, .07); color: var(--muted); }
 .is-today-view [data-nearby] { display: inline-flex; align-items: center; }
 
-/* ---------- 其他备忘：分类标签、可展开的原句 ---------- */
-.note-body { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
-.note-source { flex-basis: 100%; font-size: 13px; color: var(--muted); }
-.note-source summary { cursor: pointer; width: fit-content; text-decoration: underline; text-underline-offset: 3px; }
-.note-source[open] summary { margin-bottom: 4px; }
-.notes li > .linkish { flex-shrink: 0; white-space: nowrap; }
+/* ---------- 备忘：平时一行，点开看原句和删除 ---------- */
+.memo { min-width: 0; flex: 1; font-size: 14px; line-height: 1.5; }
+.memo summary { display: flex; align-items: baseline; gap: 8px; cursor: pointer; list-style: none; }
+.memo summary::-webkit-details-marker { display: none; }
+.memo-kind { flex-shrink: 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.memo-kind::after { content: "｜"; margin-left: 4px; color: var(--rule); font-weight: 400; }
+.memo-text { min-width: 0; overflow-wrap: anywhere; }
+.memo-more { margin: 4px 0 2px; padding-left: 10px; border-left: 2px solid var(--rule); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.memo-source { flex-basis: 100%; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.memo-more .linkish { font-size: 12px; }
+.note-body { display: flex; align-items: baseline; gap: 4px 8px; min-width: 0; }
 
 /* ---------- 挂在某天、某个地点下的备忘 ---------- */
 .day-memos { margin: 0; padding: 8px 14px; border: 1px solid var(--rule); border-top: 0; background: #f7f8f6; list-style: none; }
-.day-memos li, .item-tip { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 14px; }
-.day-memos li + li { margin-top: 6px; }
-.day-memos .linkish, .item-tip .linkish { margin-left: auto; white-space: nowrap; font-size: 12px; }
-.item-tip { margin-top: 4px; color: var(--ink); }
-.note-body .linkish { margin-left: auto; white-space: nowrap; }
+.day-memos li + li { margin-top: 4px; }
+.item-tips { margin-top: 5px; padding: 4px 0 4px 10px; border-left: 2px solid #e6d3cf; }
+.item-tips .memo + .memo { margin-top: 2px; }
 
 /* ---------- 备份与恢复 ---------- */
 #backup-dialog h3 { margin-top: 16px; font-size: 15px; font-weight: 800; }
