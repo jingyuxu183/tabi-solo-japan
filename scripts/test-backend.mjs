@@ -682,4 +682,13 @@ test("模型对没有新排入的那天写的理由不用，按实际内容说�
   assert.equal(plan.reasons["day-1"], "在长野市。", "第 1 天没有新排入，用代码生成的说明");
   assert.equal(plan.reasons["day-2"], "在长野市。");
 });
+test("模型写的说明里出现字段名（free、fixed）时不用，改用正常的说法", () => {
+  const days = t.memoTripDays({ days: 1, perDay: 1, arrive: "morning", leave: "evening" });
+  const items = [P("a", "京都府", "京都市", ""), P("b", "京都府", "京都市", "")];
+  const plan = t.normalizeArrangePlan({ days: [{ key: "day-1", order: ["a"], reason: "a 在京都，fixed 为空" }], unassigned: [{ id: "b", reason: "岚山在京都府，但京都各天 free 已满，排不下。" }] }, items, days);
+  assert.equal(plan.reasons["day-1"], "在京都市。");
+  assert.equal(plan.left[0].reason, "这几天排不下了，先留在“还没排日期”。");
+  const ok = t.normalizeArrangePlan({ days: [], unassigned: [{ id: "b", reason: "京都那几天已经排满了。" }] }, items, days);
+  assert.equal(ok.left.find((entry) => entry.id === "b").reason, "京都那几天已经排满了。", "正常的说明照用");
+});
 console.log(`Backend unit tests passed (${count})`);
