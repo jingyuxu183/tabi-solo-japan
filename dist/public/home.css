@@ -60,7 +60,7 @@ a { color: inherit; }
 .primary { padding: 11px 20px; border-radius: 6px; background: var(--stamp); color: #fff; font-weight: 700; font-size: 16px; }
 .primary:hover:not(:disabled) { background: var(--stamp-dark); }
 .primary:disabled { opacity: .55; cursor: progress; }
-.plain { padding: 9px 12px; border-radius: 6px; font-size: 14px; color: var(--muted); }
+.plain { padding: 9px 12px; border-radius: 6px; font-size: 14px; color: var(--muted); white-space: nowrap; }
 .plain:hover { background: rgba(22, 37, 43, .06); color: var(--ink); }
 .danger { padding: 9px 12px; border-radius: 6px; font-size: 14px; color: var(--stamp-dark); margin-left: auto; }
 .danger:hover { background: rgba(200, 55, 45, .09); }
@@ -70,8 +70,9 @@ a { color: inherit; }
 .memo-head h2 { font-size: 22px; font-weight: 800; }
 .memo-summary { font-size: 13px; color: var(--muted); }
 .memo-tools { display: flex; align-items: center; gap: 6px; }
+.memo-actions { display: flex; align-items: center; gap: 2px; margin-left: auto; }
 .switch { display: flex; padding: 3px; border-radius: 7px; background: rgba(22, 37, 43, .08); }
-.switch button { padding: 6px 13px; border-radius: 5px; font-size: 14px; color: var(--muted); }
+.switch button { padding: 6px 13px; border-radius: 5px; font-size: 14px; color: var(--muted); white-space: nowrap; }
 .switch button[aria-pressed="true"] { background: var(--paper); color: var(--ink); font-weight: 700; box-shadow: 0 1px 2px rgba(22, 37, 43, .16); }
 
 .empty { padding: 44px 8px; color: var(--muted); font-size: 15px; }
@@ -227,7 +228,10 @@ dialog input, dialog select, dialog textarea { width: 100%; padding: 10px 11px; 
   .drag-handle { grid-column: 3; }
   .is-today-view .item[data-drag] { grid-template-columns: 30px minmax(0, 1fr); }
   .item-local { display: block; margin-left: 0; }
-  .memo-tools { width: 100%; justify-content: space-between; }
+  /* 窄屏（390 像素宽的 iPhone）：按钮的字不断行，按钮收紧一点；还放不下（多了“今天”）就整排换到第二行，而不是把字挤成竖排。 */
+  .memo-tools { width: 100%; justify-content: space-between; flex-wrap: wrap; gap: 6px 2px; }
+  .switch button { padding: 6px 10px; }
+  .memo-tools .plain { padding: 9px 7px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pending::before { animation: none; border-right-color: var(--muted); }

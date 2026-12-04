@@ -94,4 +94,6 @@ assert.match(homeJs, /if \(changedDay\) delete item\.group/, "手动拖过的地
 assert.match(homeJs, /notes: JSON\.stringify\(state\.notes\)/, "撤销编排时备忘也恢复");
 assert.match(homeJs, /Object\.hasOwn\(moves, item\.id\)/, "确认编排时应用整组挪动");
 assert.match(homeJs, /if \(item\.group\) continue;/, "攻略里同一天的一组不建议单独挪走其中一处");
+assert.match(home, /class="memo-actions"/, "复制、备份、清空放在一组：窄屏时一起换行，不把字挤成竖排");
+assert.match(homeJs, /is-sat|is-sun/, "星期按日本日历的习惯标色");
 console.log("Memo home page structure is present");
