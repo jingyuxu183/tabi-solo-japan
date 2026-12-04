@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const [shared, runtime] = await Promise.all([readFile(resolve(root, "shared/memo.js"), "utf8"), readFile(resolve(root, "worker/runtime.js"), "utf8")]);
-const names = ["normalizeGeoName", "regionOfPrefecture", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "collectSearchSources", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup", "memoPlaceGroups", "memoArrangeLocal", "memoDayIndex", "memoCompactHeading"];
+const names = ["normalizeGeoName", "regionOfPrefecture", "sourceTier", "isReviewSource", "isOfficialSource", "nameGroundedInEvidence", "collectSearchSources", "KANJI_MAP", "memoResolveDay", "memoResolveSlot", "memoLocalParse", "normalizeMemoItems", "resolveLocatedItem", "displayPrefecture", "validateLocateInput", "memoNormalizeTrip", "memoTripDays", "memoAlignDayKey", "memoArrangeRules", "memoArrangeScore", "normalizeArrangePlan", "normalizeArrangeItems", "validateArrangeInput", "fillArrangePlan", "memoStripLinks", "memoPrefDistance", "memoStayPrefecture", "memoCityKey", "memoNights", "memoDayHeading", "MEMO_MAX_ITEMS", "memoFindPlaceIn", "memoCityLevel", "normalizeMemoNotes", "memoStayUndecided", "memoBackupText", "memoParseBackup", "memoPlaceGroups", "memoArrangeLocal", "memoDayIndex", "memoCompactHeading", "memoFromToday"];
 const dir = await mkdtemp(join(tmpdir(), "tabi-test-"));
 const file = join(dir, "runtime.mjs");
 await writeFile(file, `const ASSETS = {};\n${shared}\n${runtime}\nexport { ${names.join(", ")} };`);
@@ -596,6 +596,38 @@ test("攻略整组挪：作者一天去 5 处，空着的整天可以一起放�
   const result = t.memoPlaceGroups(items, days);
   assert.ok(Object.values(result.moves).every((key) => key === "day-2"), "到达日放不下，整组挪到第 2 天");
   assert.equal(result.left.length, 0);
+});
+test("旅途中再排：今天以前的日子不再排进新地点，那几天原有的也不挪走", () => {
+  const trip = { start: "2026-12-01", days: 7, arrive: "afternoon", leave: "morning", perDay: 4, stays: ["京都"] };
+  const days = t.memoFromToday(t.memoTripDays(trip), "2026-12-04");
+  assert.deepEqual(days.filter((day) => day.past).map((day) => day.key), ["2026-12-01", "2026-12-02", "2026-12-03"]);
+  assert.ok(days.filter((day) => day.past).every((day) => day.capacity === 0));
+  assert.equal(days.find((day) => day.key === "2026-12-04").past, undefined, "今天还可以排");
+  const areas = ["伏见", "东山", "岚山", "北区", "祇园", "中京", "左京", "左京"];
+  const items = [
+    ...areas.map((area, index) => P(`n${index}`, "京都府", "京都市", area)),
+    P("done", "京都府", "京都市", "东山", { dayKey: "2026-12-01" }),
+    G("g1", "京都府", "京都市", "2026-12-02", "a-02"), G("g2", "京都府", "京都市", "2026-12-02", "a-02"),
+  ];
+  const plan = t.memoArrangeLocal(items, days);
+  assert.ok(Object.values(plan.assign).every((key) => key >= "2026-12-04"), `新地点只排到今天及以后：${JSON.stringify(plan.assign)}`);
+  assert.equal(plan.moves.g1, undefined, "已经过去那天的攻略一组原地不动");
+  assert.equal(plan.moves.g2, undefined);
+  assert.equal(Object.keys(plan.assign).length + plan.left.length, areas.length, "每一处要么排进去，要么说明没排");
+  const model = t.normalizeArrangePlan({ days: [{ key: "2026-12-01", order: ["n0", "done"] }, { key: "2026-12-05", order: ["n1"] }] }, items, days);
+  assert.ok(Object.values(model.assign).every((key) => key >= "2026-12-04"), `模型往过去的日子里塞的不采用：${JSON.stringify(model.assign)}`);
+  assert.ok(model.assign.n1, "排到以后日子的照常采用");
+});
+test("旅途中再排：行程的日子都过去了，说明是排不下，而不是离住处远", () => {
+  const days = t.memoFromToday(t.memoTripDays({ start: "2026-12-01", days: 3, perDay: 4, stays: ["京都"] }), "2026-12-10");
+  const plan = t.memoArrangeLocal([P("a", "京都府", "京都市", "东山")], days);
+  assert.deepEqual(plan.assign, {});
+  assert.match(plan.left[0].reason, /剩下的日子排不下/);
+});
+test("旅途中再排：没给今天、或没设出发日期时不限制", () => {
+  const dated = t.memoTripDays({ start: "2026-12-01", days: 3 });
+  assert.equal(t.memoFromToday(dated, ""), dated);
+  assert.ok(t.memoFromToday(t.memoTripDays({ days: 3 }), "2026-12-04").every((day) => !day.past));
 });
 test("备份：攻略那一天的备忘保留所属的组", () => {
   const restored = t.memoParseBackup(t.memoBackupText({ items: [], notes: [{ id: "n", text: "末班车 14:20", kind: "transport", dayKey: "day-6", group: "b-01" }], trip: {} }));
