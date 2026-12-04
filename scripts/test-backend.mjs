@@ -667,4 +667,19 @@ test("备份：攻略那一天的备忘保留所属的组", () => {
   const restored = t.memoParseBackup(t.memoBackupText({ items: [], notes: [{ id: "n", text: "末班车 14:20", kind: "transport", dayKey: "day-6", group: "b-01" }], trip: {} }));
   assert.equal(restored.notes[0].group, "b-01");
 });
+test("换住处那天只排两头附近的：从名古屋去长野那天不排京都", () => {
+  const days = t.memoTripDays({ days: 4, perDay: 4, stays: ["京都", "名古屋", "长野市"] });
+  // 第 2 天 京都→名古屋，第 3 天 名古屋→长野市
+  const plan = t.memoArrangeRules([P("k", "京都府", "京都市", ""), P("k2", "京都府", "京都市", "")], days.map((day) => (day.index === 1 ? { ...day, capacity: 0 } : day)));
+  assert.equal(plan.assign.k, days[1].key, "京都→名古屋那天可以排京都");
+  const only = t.memoArrangeRules([P("x", "京都府", "京都市", "")], days.filter((day) => day.index === 3));
+  assert.equal(only.assign.x, undefined, "名古屋→长野市那天不排京都");
+});
+test("模型对没有新排入的那天写的理由不用，按实际内容说明", () => {
+  const days = t.memoTripDays({ days: 2, perDay: 4, arrive: "morning", leave: "evening" });
+  const items = [P("a", "长野县", "长野市", "户隐", { dayKey: "day-1" }), P("b", "长野县", "长野市", "", {})];
+  const plan = t.normalizeArrangePlan({ days: [{ key: "day-1", order: ["a"], reason: "长野站到户隐中社都在户隐一带。" }, { key: "day-2", order: ["b"], reason: "在长野市。" }] }, items, days);
+  assert.equal(plan.reasons["day-1"], "在长野市。", "第 1 天没有新排入，用代码生成的说明");
+  assert.equal(plan.reasons["day-2"], "在长野市。");
+});
 console.log(`Backend unit tests passed (${count})`);

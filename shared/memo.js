@@ -385,10 +385,12 @@ function memoCityKey(item) {
   return `${item.prefecture || ""}|${city}${zone ? `|${zone}` : ""}`;
 }
 
-// 这一天住的城市附近（同县、相邻或隔一个县）才排。没写住哪、或写的城市认不出时，不限制。
+// 这一天住的城市附近（同县、相邻或隔一个县，可以当天往返）才排。没写住哪、或写的城市认不出时，不限制。
+// 换住处的那天（“名古屋→长野市”）要赶路，只排两头所在的县或相邻的县：不能在从名古屋去长野那天排京都。
 function memoStayOk(day, item) {
   const prefectures = (day.stay || []).map(memoStayPrefecture).filter(Boolean);
-  return !prefectures.length || prefectures.some((prefecture) => memoPrefDistance(prefecture, item.prefecture) <= 2);
+  const limit = (day.stay || []).length > 1 ? 1 : 2;
+  return !prefectures.length || prefectures.some((prefecture) => memoPrefDistance(prefecture, item.prefecture) <= limit);
 }
 
 // 同一天的地点所在的县要相同或相邻：大阪和镰仓不能排在同一天。
