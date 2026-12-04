@@ -109,6 +109,7 @@ data/catalog.json                      参考路线页的基础地点库
 scripts/                               构建、测试、评测、本地服务
 wrangler.jsonc                         Cloudflare 部署配置
 HANDOFF.md                             更详细的开发记录与交接说明
+CLAUDE.md                              给 AI 编程助手的工作约定（新对话会自动读取）
 ```
 
 ## 本地运行
