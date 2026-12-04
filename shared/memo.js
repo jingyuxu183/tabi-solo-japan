@@ -370,6 +370,13 @@ function memoTripDays(rawTrip) {
   return list;
 }
 
+// 旅途中再排：今天以前的日子已经过去，不再往里排新的地点，也不挪走那几天原有的（包括攻略整组的那几处）。
+// today 是用户设备上的日期（YYYY-MM-DD）。没给 today，或没设出发日期（key 是 "day-N"）时原样返回。
+function memoFromToday(days, today) {
+  if (!memoParseIso(today)) return days;
+  return days.map((day) => (memoParseIso(day.key) && day.key < today ? { ...day, capacity: 0, past: true } : day));
+}
+
 // 设了出发日期后，把“第 N 天”换成具体日期。
 function memoAlignDayKey(rawTrip, dayKey) {
   const match = /^day-(\d+)$/.exec(dayKey || "");
@@ -491,8 +498,9 @@ function memoArrangeRules(items, days) {
         if (!best || score > best.score) best = { day, score };
       }
       if (!best) {
+        const open = [...state.values()].some((day) => day.capacity > 0);
         const nearStay = [...state.values()].some((day) => day.capacity > 0 && memoStayOk(day, head));
-        const reason = !nearStay ? "离这几天住的地方都比较远，先留在“还没排日期”。" : [...state.values()].some((day) => day.capacity - day.items.length > 0 && memoStayOk(day, head)) ? "还有空的那几天都排了离它较远的地方，先留在“还没排日期”。" : "行程里的天数排满了，先留在“还没排日期”。";
+        const reason = !open ? "行程里剩下的日子排不下了，先留在“还没排日期”。" : !nearStay ? "离这几天住的地方都比较远，先留在“还没排日期”。" : [...state.values()].some((day) => day.capacity - day.items.length > 0 && memoStayOk(day, head)) ? "还有空的那几天都排了离它较远的地方，先留在“还没排日期”。" : "行程里的天数排满了，先留在“还没排日期”。";
         for (const item of queue) left.push({ id: item.id, reason });
         break;
       }
@@ -568,8 +576,15 @@ function memoPlaceGroups(items, days) {
   const ordered = [...groups.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0])).map(([, list]) => list);
   const target = new Map();
   const left = [];
+  const currentDay = (group) => (new Set(group.map((item) => item.dayKey)).size === 1 ? group[0].dayKey : "");
+  // 已经过去的那天的一组（旅途中，攻略的第 1 天已经走过了）：原地不动，不挪到后面的日子。
   for (const group of ordered) {
-    const current = new Set(group.map((item) => item.dayKey)).size === 1 ? group[0].dayKey : "";
+    const day = state.get(currentDay(group));
+    if (day?.past) { day.items.push(...group); target.set(group, day.key); }
+  }
+  for (const group of ordered) {
+    if (target.has(group)) continue;
+    const current = currentDay(group);
     let best = null;
     for (const day of state.values()) {
       if (!fits(day, group)) continue;
@@ -584,7 +599,7 @@ function memoPlaceGroups(items, days) {
     if (best) { best.day.items.push(...group); target.set(group, best.day.key); continue; }
     const located = group.filter((item) => item.status === "located" && item.prefecture);
     const nearSome = days.some((day) => day.capacity > 0 && located.every((item) => memoGroupNearStay(day, item)));
-    const reason = nearSome ? "攻略里同一天的这几处，住在附近的那几天已经排满了，先整组放回“还没排日期”。" : "攻略里同一天的这几处离你这几天住的地方都比较远，先整组放回“还没排日期”。";
+    const reason = !days.some((day) => day.capacity > 0) ? "行程里剩下的日子排不下攻略里同一天的这几处，先整组放回“还没排日期”。" : nearSome ? "攻略里同一天的这几处，住在附近的那几天已经排满了，先整组放回“还没排日期”。" : "攻略里同一天的这几处离你这几天住的地方都比较远，先整组放回“还没排日期”。";
     for (const item of group) left.push({ id: item.id, reason });
   }
   const moves = {};

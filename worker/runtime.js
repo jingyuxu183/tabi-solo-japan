@@ -671,7 +671,7 @@ function normalizeArrangePlan(parsed, items, days) {
   // 有哪天超出余量时，把“没有已定地点的那些天”上的组按大小重新对到余量合适的日子上。
   if (proposals.some((entry) => entry.added.length > freeOf(entry.key))) {
     const swappable = proposals.filter((entry) => !fixedByDay.get(entry.key).length);
-    const pool = days.filter((day) => !fixedByDay.get(day.key).length && !proposals.some((entry) => entry.key === day.key && !swappable.includes(entry))).sort((a, b) => b.capacity - a.capacity || a.index - b.index).map((day) => day.key);
+    const pool = days.filter((day) => !day.past && !fixedByDay.get(day.key).length && !proposals.some((entry) => entry.key === day.key && !swappable.includes(entry))).sort((a, b) => b.capacity - a.capacity || a.index - b.index).map((day) => day.key);
     // 一样大的组里，出城的那组（所在县的地点更少）先挑日子，免得一日游落在半天的到达日。
     const prefectureCount = new Map();
     for (const item of items) if (item.prefecture) prefectureCount.set(item.prefecture, (prefectureCount.get(item.prefecture) || 0) + 1);
@@ -736,7 +736,8 @@ async function arrangeMemo(request, env) {
   const validationError = validateArrangeInput(input);
   if (validationError) return json({ error: validationError }, 400);
   const trip = memoNormalizeTrip(input.trip);
-  const days = memoTripDays(trip);
+  // 旅途中再排时，今天以前的日子不再往里排（today 是用户设备上的日期，没给时不限制）。
+  const days = memoFromToday(memoTripDays(trip), typeof input.today === "string" ? input.today : "");
   // 先把攻略里的“第 N 天”整组挪好（规则，不用模型），挪好的当作已定；放回未排的那几组不再拆开单独排。
   const grouped = memoPlaceGroups(normalizeArrangeItems(input.items, trip), days);
   const items = grouped.items;
@@ -748,7 +749,7 @@ async function arrangeMemo(request, env) {
 
   const where = (item) => [item.prefecture, item.city, item.area].filter(Boolean).join(" ");
   const user = {
-    days: days.map((day) => {
+    days: days.filter((day) => !day.past).map((day) => {
       const fixed = items.filter((item) => item.dayKey === day.key);
       return { key: day.key, day_number: day.index, stay: (day.stay || []).join("→"), free: Math.max(0, day.capacity - fixed.length), fixed: fixed.map((item) => ({ id: item.id, name: item.name, where: where(item), slot: item.slot })) };
     }),

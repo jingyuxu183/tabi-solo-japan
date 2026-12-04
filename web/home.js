@@ -349,10 +349,10 @@ async function arrange() {
   button.textContent = "正在排";
   let plan;
   try {
-    plan = await postJson("/api/arrange", { trip: state.trip, items: arrangePayload() });
+    plan = await postJson("/api/arrange", { trip: state.trip, today: todayIso(), items: arrangePayload() });
   } catch {
     // 接口不可用时用同一套本地规则：同一个市/区的放一天。
-    const days = memoTripDays(state.trip);
+    const days = memoFromToday(memoTripDays(state.trip), todayIso());
     plan = { ...memoArrangeLocal(arrangePayload(), days), source: "local", days };
   }
   button.disabled = false;
@@ -363,7 +363,7 @@ async function arrange() {
   const placed = Object.keys(plan.assign || {}).length;
   const moved = Object.values(moves).filter(Boolean).length;
   const cleared = Object.values(moves).filter((key) => !key).length;
-  const dayHtml = (plan.days || []).filter((day) => (plan.order?.[day.key] || []).length).map((day) => {
+  const dayHtml = (plan.days || []).filter((day) => !day.past && (plan.order?.[day.key] || []).length).map((day) => {
     const label = dayLabel(day.key);
     const rows = plan.order[day.key].map((id) => byId.get(id)).filter(Boolean).map((item) => `<li class="${plan.assign[item.id] ? "is-new" : ""}"><span class="plan-name">${escapeHtml(item.name)}</span><span class="plan-where">${escapeHtml(placeText(item) || "")}${SLOT_LABELS[item.slot] ? ` · ${SLOT_LABELS[item.slot]}` : ""}</span>${plan.assign[item.id] ? '<span class="plan-flag">新排入</span>' : moves[item.id] ? '<span class="plan-flag">整组挪来</span>' : '<span class="plan-flag is-kept">原有</span>'}</li>`).join("");
     return `<section class="plan-day"><h3>${escapeHtml(label.spoken || label.text)}${label.trip ? `<span>${label.trip}</span>` : ""}${label.stay ? `<span>${escapeHtml(label.stay)}</span>` : ""}</h3>${plan.reasons?.[day.key] ? `<p class="plan-reason">${escapeHtml(plan.reasons[day.key])}</p>` : ""}<ul>${rows}</ul></section>`;

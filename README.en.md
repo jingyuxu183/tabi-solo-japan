@@ -67,7 +67,7 @@ The first version was a typical AI route planner: choose a city, days and intere
 
 Most changes since then came from real use. For example, pasting a Kyoto guide and a Nagano guide in a row put both Day 1s on the same day, which led to treating each guide day as a group that moves as a whole.
 
-Besides trying it on real guides, there are two online evaluations: memo parsing on 5 inputs with 22 places (including made-up shops, places outside Japan and chain stores) and arrangement on 3 trips with expected answers, all passing across repeated runs. 73 offline unit tests also run on every pull request.
+Besides trying it on real guides, there are two online evaluations: memo parsing on 5 inputs with 22 places (including made-up shops, places outside Japan and chain stores) and arrangement on 3 trips with expected answers, all passing across repeated runs. 76 offline unit tests also run on every pull request.
 
 ## Appendix: technical notes
 
