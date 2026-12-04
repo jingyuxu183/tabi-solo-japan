@@ -172,6 +172,8 @@ dialog.wide { width: min(640px, calc(100vw - 24px)); }
 .is-today-view .item { padding-top: 18px; padding-bottom: 18px; }
 .is-today-view .move, .is-today-view [data-edit] { display: none; }
 .is-today-view .item-side .mini { min-height: 44px; padding: 0 16px; border: 1.5px solid var(--ink); border-radius: 6px; font-size: 15px; font-weight: 700; color: var(--ink); }
+/* “地图”是链接，不像“附近”按钮那样自带竖直居中，单独让它的字居中。 */
+.is-today-view .item-side a.mini { display: inline-flex; align-items: center; }
 
 /* ---------- 拖动改日期 ---------- */
 /* 把手在每条的右上角；拖的时候被拖的那条半透明留在原处，一份浮起来的跟着手指走，落点用一条红线标出。 */
