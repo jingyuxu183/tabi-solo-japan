@@ -126,20 +126,6 @@ await test("每日 AI 次数：不够时查位置也不消耗搜索额度", asyn
   assert.equal(calls.deepseek, 0);
   assert.equal(kv.store.get(`searches:${todayKey()}`), undefined, "没有扣搜索额度");
 });
-await test("参考路线接口也受限流保护", async () => {
-  calls.deepseek = 0;
-  const denied = await post("/api/plan", {}, { API_LIMITER: { limit: async () => ({ success: false }) } });
-  assert.equal(denied.status, 429);
-  assert.equal(calls.deepseek, 0);
-});
-await test("联网寻找：搜索额度不够一次完整寻找时，不再调用模型规划", async () => {
-  calls.tavily = 0; calls.deepseek = 0;
-  const blocked = await post("/api/discover", { base: "tokyo", month: 0, pace: "easy", scope: "all", interests: [], query: "仙台 牛舌", excludeIds: [], excludeNames: [] }, { TABI_KV: fakeKv(), DAILY_SEARCH_LIMIT: "4" });
-  assert.equal(blocked.status, 429);
-  assert.equal(blocked.data.code, "SEARCH_BUDGET");
-  assert.equal(calls.deepseek, 0);
-  assert.equal(calls.tavily, 0);
-});
 await test("位置不对：重新查时跳过缓存；这次没查到，就删掉旧结论", async () => {
   const kv = fakeKv();
   const env = { TABI_KV: kv };

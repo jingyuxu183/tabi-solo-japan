@@ -56,7 +56,7 @@ function restore() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
     if (!saved) return;
-    // queued 是从参考路线页加进来、还没查位置的条目，打开首页时会接着查。
+    // queued 是还没查位置的条目（以前从已下线的路线页带来的，可能还存在浏览器里），打开首页时会接着查。
     state.items = (Array.isArray(saved.items) ? saved.items : []).filter((item) => item?.id && item?.name).map((item) => ({ ...item, status: item.status === "pending" ? "failed" : item.status }));
     state.notes = (Array.isArray(saved.notes) ? saved.notes : []).filter((note) => note?.id && note?.text);
     state.view = ["area", "today"].includes(saved.view) ? saved.view : "date";
@@ -68,7 +68,7 @@ function restore() {
 // ---------- 行程 ----------
 function tripDays() { return state.trip.days ? memoTripDays(state.trip) : []; }
 
-// 设了出发日期后，把“第 N 天”的条目换成具体日期（参考路线导入的就是“第 N 天”）。
+// 设了出发日期后，把“第 N 天”的条目换成具体日期。
 function alignToTrip() {
   if (!state.trip.start) return;
   for (const item of state.items) item.dayKey = memoAlignDayKey(state.trip, item.dayKey);
@@ -588,7 +588,7 @@ function render() {
   if (state.undo) $("#undo-text").textContent = `已按建议排好 ${state.undo.count} 处。`;
   body.classList.toggle("is-today-view", state.view === "today");
   if (!total) {
-    body.innerHTML = `<div class="empty"><strong>备忘还是空的</strong>写下第一个想去的地方，它会出现在这里。还没有想法的话，可以先去<a href="classic.html">参考路线</a>里挑几个地方带回来。${window.TABI_MEMO_EXAMPLE ? '<p><button class="linkish" type="button" id="load-example">看一个整理好的例子</button></p>' : ""}</div>`;
+    body.innerHTML = `<div class="empty"><strong>备忘还是空的</strong>写下第一个想去的地方，它会出现在这里。${window.TABI_MEMO_EXAMPLE ? '<p><button class="linkish" type="button" id="load-example">看一个整理好的例子</button></p>' : ""}</div>`;
     $("#memo-summary").textContent = "";
   } else {
     body.innerHTML = state.view === "area" ? renderByArea() : state.view === "today" ? renderByDate(todayIso()) : renderByDate();
@@ -981,12 +981,12 @@ $("#day-form").addEventListener("submit", (event) => {
   pendingNewDayId = null;
 });
 
-// 打开或回到首页时：读出备忘，并接着查从参考路线页带过来的条目。
+// 打开或回到首页时：读出备忘，并接着查还没查位置的条目。
 function boot() {
   restore();
   render();
   const queued = state.items.filter((item) => item.status === "queued").map((item) => item.id);
-  if (queued.length) { setStatus(`从参考路线带来了 ${queued.length} 处，正在查它们各在哪里。`); locate(queued).then(() => setStatus(`从参考路线带来的 ${queued.length} 处已经整理好。`)); }
+  if (queued.length) { setStatus(`有 ${queued.length} 处还没查位置，正在查它们各在哪里。`); locate(queued).then(() => setStatus(`这 ${queued.length} 处已经整理好。`)); }
 }
 bindDrag();
 boot();
