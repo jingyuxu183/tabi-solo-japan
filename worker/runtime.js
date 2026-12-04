@@ -1357,6 +1357,12 @@ function normalizeArrangeItems(rawItems, trip) {
   return items;
 }
 
+// 模型写的说明要给用户看：出现 free、fixed 这类输入里的字段名时不用（如“京都各天 free 已满”），改用代码生成的说明。
+function arrangeReasonText(value) {
+  const text = cleanText(value, 80);
+  return /\b(?:free|fixed|stay|key|keys|id|ids|places?|order|unassigned|day_number|slot)\b/i.test(text) ? "" : text;
+}
+
 // 校验模型给的编排：只接受对“未排日期且已定位”条目的安排，不超过每天余量，不动已排好的条目。
 function normalizeArrangePlan(parsed, items, days) {
   const byId = new Map(items.map((item) => [item.id, item]));
@@ -1373,7 +1379,7 @@ function normalizeArrangePlan(parsed, items, days) {
     const listed = [...new Set((Array.isArray(raw?.order) ? raw.order : []).map((id) => cleanText(id, 40)))].filter((id) => byId.has(id));
     const added = listed.filter((id) => movable.has(id) && !taken.has(id));
     for (const id of added) taken.add(id);
-    proposals.push({ key, listed, added, reason: cleanText(raw?.reason, 80) });
+    proposals.push({ key, listed, added, reason: arrangeReasonText(raw?.reason) });
   }
   // 第二步：模型分的组通常是对的，但常把大组放到到达日这种排不下的日子。
   // 有哪天超出余量时，把“没有已定地点的那些天”上的组按大小重新对到余量合适的日子上。
@@ -1415,7 +1421,7 @@ function normalizeArrangePlan(parsed, items, days) {
     // 组被截短过，模型写的理由可能不再成立，改用按实际内容生成的说明；这天没有新排入的，也按实际内容说明（模型常写错已定的那几处）。
     reasons[entry.key] = (added.length && added.length === entry.added.length && entry.reason) || memoDayReason(sequence.map((id) => byId.get(id)));
   }
-  const notes = new Map((Array.isArray(parsed?.unassigned) ? parsed.unassigned : []).map((raw) => [cleanText(raw?.id, 40), cleanText(raw?.reason, 80)]));
+  const notes = new Map((Array.isArray(parsed?.unassigned) ? parsed.unassigned : []).map((raw) => [cleanText(raw?.id, 40), arrangeReasonText(raw?.reason)]));
   const left = items.filter((item) => !item.dayKey && !assign[item.id]).map((item) => ({ id: item.id, reason: item.status !== "located" ? "还不知道它在哪，先留在“还没排日期”。" : (notes.get(item.id) || "这几天排不下了，先留在“还没排日期”。") }));
   return { assign, order, reasons, left };
 }
@@ -1475,7 +1481,7 @@ async function arrangeMemo(request, env) {
 - 每天新排入的地点数量不能超过 free。只要各天的 free 加起来够用，就要把每一处都排进去；到达日和离开日的 free 不为 0 时也可以用。实在排不下的才放进 unassigned，并用一句话说明。
 - 不能改动 fixed 里的地点；新地点优先排到已有相近 fixed 地点的那一天。
 - order 是这一天全部地点的建议先后（包含 fixed 的 id）：slot 为 morning 的在前，evening 的在后，其余按顺路的先后。
-- reason 用一句话说明这天为什么这样排，最多 40 字，只说位置关系。不要编造营业时间、路程分钟数、票价。
+- reason 用一句话说明这天为什么这样排，最多 40 字，只说位置关系。不要编造营业时间、路程分钟数、票价。reason 是给旅行者看的：不要出现 free、fixed、stay、key、id 这类字段名，说“这几天排满了”“离住处远”。
 - 只能使用给出的 id 和 day key，每个 place 最多出现在一天里。
 
 只输出 JSON：

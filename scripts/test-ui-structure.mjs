@@ -92,4 +92,5 @@ assert.match(homeJs, /function postDayPlan\(/, "攻略的第 N 天记成一组�
 assert.match(homeJs, /if \(changedDay\) delete item\.group/, "手动拖过的地点不再跟着攻略那组挪");
 assert.match(homeJs, /notes: JSON\.stringify\(state\.notes\)/, "撤销编排时备忘也恢复");
 assert.match(homeJs, /Object\.hasOwn\(moves, item\.id\)/, "确认编排时应用整组挪动");
+assert.match(homeJs, /if \(item\.group\) continue;/, "攻略里同一天的一组不建议单独挪走其中一处");
 console.log("Memo home page structure is present");

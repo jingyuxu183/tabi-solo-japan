@@ -262,10 +262,12 @@ function groupByDay() {
 }
 
 // 一天里和别的地点不在同一个市/区、而另一天正好有同区安排的那一处：建议挪过去。
+// 攻略里同一天的一组不拆：作者那样安排有原因（比如前一晚住户隐，第二天一早去奥社），不建议把其中一处单独挪走。
 function daySuggestion(dayKey, items, groups) {
   const located = items.filter((item) => item.status === "located" && item.prefecture);
   if (located.length < 2) return null;
   for (const item of located) {
+    if (item.group) continue;
     if (located.some((other) => other !== item && memoCityKey(other) === memoCityKey(item))) continue;
     for (const [otherKey, others] of groups) {
       if (!otherKey || otherKey === dayKey) continue;
@@ -286,7 +288,9 @@ function dayNotes(dayKey, items, groups) {
   const tripDay = tripDays().find((day) => day.key === dayKey);
   if (tripDay && items.length > tripDay.capacity) {
     const why = tripDay.capacity < state.trip.perDay ? (tripDay.index === 1 ? `到达日（${ARRIVE_LABELS[state.trip.arrive]}）` : `离开日（${LEAVE_LABELS[state.trip.leave]}）`) + `大约只排得下 ${tripDay.capacity} 处` : `你设的是每天最多 ${tripDay.capacity} 处`;
-    notes.push(`<p class="group-note is-warn">这天排了 ${items.length} 处，${why}，可能有点赶。</p>`);
+    // 整天都是攻略里同一天的一组时说明来历：是作者一天去的，没有拆开。
+    const fromPost = items.every((item) => item.group && item.group === items[0].group);
+    notes.push(`<p class="group-note is-warn">这天排了 ${items.length} 处${fromPost ? "（攻略作者一天去的，没有拆开）" : ""}，${why}，可能有点赶。</p>`);
   }
   const suggestion = daySuggestion(dayKey, items, groups);
   if (suggestion) notes.push(`<p class="group-note">${escapeHtml(suggestion.item.name)}在${escapeHtml(suggestion.item.city || suggestion.item.prefecture)}，${escapeHtml(describeDay(suggestion.targetKey))}也有那一带的安排。<button class="linkish" type="button" data-suggest="${suggestion.item.id}" data-target="${escapeHtml(suggestion.targetKey)}">挪过去</button></p>`);
